@@ -1,19 +1,119 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
 import logo from "../assets/kd-logo.png";
 
-function Brand({ admin = false, footer = false }) {
+function Brand({ admin = false, footer = false, onAdmin }) {
   return (
-    <a className={`brand${footer ? " footer-brand" : ""}`} href="#" aria-label="3D by KD home">
-      <img src={logo} alt="" className="brand-mark" />
+    <a
+      className={`brand${footer ? " footer-brand" : ""}`}
+      href="#"
+      aria-label={footer ? "Kulas Design Inc. home" : onAdmin ? "3D by KD home. Double-click to open Studio Admin." : "3D by KD home"}
+      title={onAdmin ? "Double-click the KD logo to open Studio Admin" : undefined}
+      onDoubleClick={onAdmin ? (event) => {
+        event.preventDefault();
+        onAdmin();
+      } : undefined}
+    >
+      {footer ? <span className="footer-brand-mark" aria-hidden="true">KD</span> : <img src={logo} alt="" className="brand-mark" />}
       <span className="brand-copy">
-        <strong>3D <span>by KD</span></strong>
-        <small>{admin ? "STUDIO ADMIN" : "KULAS DESIGN"}</small>
+        <strong>{footer ? "Kulas Design Inc." : <>3D <span>by KD</span></>}</strong>
+        <small>{footer ? "Print, apparel & 3D fabrication" : admin ? "STUDIO ADMIN" : "KULAS DESIGN"}</small>
       </span>
     </a>
+  );
+}
+
+function StudioContact() {
+  const sectionRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setIsVisible(true);
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setIsVisible(true);
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.15 });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section
+      ref={sectionRef}
+      className={`studio-contact${isVisible ? " is-visible" : ""}`}
+      id="about"
+      aria-labelledby="studio-contact-title"
+    >
+      <div className="studio-contact-panel">
+        <div className="studio-contact-copy">
+          <div className="studio-contact-kicker"><span>THE STUDIO</span></div>
+          <h2 className="studio-contact-title" id="studio-contact-title">
+            <span>Send the artwork.</span>
+            <span className="studio-contact-title-mint">We'll quote it</span>
+            <span className="studio-contact-title-warm">by tomorrow.</span>
+          </h2>
+          <p className="studio-contact-description">
+            Press checks, colour matching and installation scheduling all happen in one conversation. Walk in or send a file — either way you talk to the person who runs the press.
+          </p>
+          <div className="studio-contact-actions">
+            <a className="studio-contact-button studio-contact-button-primary" href="mailto:kulasdesign18@gmail.com">
+              kulasdesign18@gmail.com
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
+            </a>
+            <a className="studio-contact-button studio-contact-button-secondary" href="tel:+639178092972">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.2-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.8 2.1Z" /></svg>
+              +63 917 809 2972
+            </a>
+          </div>
+        </div>
+
+        <div className="studio-contact-cards" aria-label="Studio information">
+          <article className="studio-contact-card">
+            <svg className="studio-contact-icon studio-contact-icon-mint" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+            <div>
+              <h3>ADDRESS</h3>
+              <p>MGM Bldg, Pob. Occ., Consolacion Cebu, Philippines 6001</p>
+            </div>
+          </article>
+          <article className="studio-contact-card">
+            <svg className="studio-contact-icon studio-contact-icon-warm" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3.5 2" />
+            </svg>
+            <div>
+              <h3>HOURS</h3>
+              <p>Mon – Sat · 9:00 – 19:00</p>
+              <p className="studio-contact-note">Sundays by appointment for installs only.</p>
+            </div>
+          </article>
+          <article className="studio-contact-card">
+            <svg className="studio-contact-icon studio-contact-icon-mint" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m3 7 9 6 9-6" />
+            </svg>
+            <div>
+              <h3>FILES &amp; ENQUIRIES</h3>
+              <p>Artwork to kulasdesign18@gmail.com</p>
+              <p className="studio-contact-note">PDF, AI or 300dpi TIFF.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -53,8 +153,6 @@ function ProductCard({ product, onView }) {
             modelId={product.modelId}
             modelName={product.modelName}
             initialViewPosition={product.modelView}
-            initialModelRotation={product.modelRotation}
-            rotationDirection={product.modelRotationDirection}
             className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
             onReady={setIsModelReady}
           />
@@ -88,14 +186,40 @@ function ProductCard({ product, onView }) {
 }
 
 function HeroProjectCard({ product, index, onView }) {
+  const [isPreviewActive, setIsPreviewActive] = useState(false);
+  const [isModelReady, setIsModelReady] = useState(false);
+  const hasModel = Boolean(product.modelId);
+
   return (
     <button
       className="hero-project-card"
       type="button"
       aria-label={`View ${product.name}`}
-      onClick={() => onView(product)}
+      onClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest(".hero-project-model-preview")
+        ) {
+          return;
+        }
+        onView(product);
+      }}
     >
-      <span className={`hero-project-visual glow-${index % 4}`}>
+      <span
+        className={`hero-project-visual glow-${index % 4}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}`}
+        onPointerEnter={(event) => {
+          if (hasModel && event.pointerType !== "touch" && !isPreviewActive) {
+            setIsPreviewActive(true);
+            setIsModelReady(false);
+          }
+        }}
+        onPointerLeave={() => {
+          if (hasModel) {
+            setIsPreviewActive(false);
+            setIsModelReady(false);
+          }
+        }}
+      >
         {product.thumbnailId ? (
           <ProductThumbnail
             thumbnailId={product.thumbnailId}
@@ -104,6 +228,16 @@ function HeroProjectCard({ product, index, onView }) {
           />
         ) : (
           <ProductArtwork visual={product.visual} className="hero-project-art" />
+        )}
+        {hasModel && isPreviewActive && (
+          <ProductModelViewer
+            modelId={product.modelId}
+            modelName={product.modelName}
+            initialViewPosition={product.modelView}
+            enableZoom={false}
+            className="hero-project-model-preview"
+            onReady={setIsModelReady}
+          />
         )}
         <span className="hero-project-category">{product.category}</span>
         {product.modelId && <span className="hero-project-model">3D</span>}
@@ -138,8 +272,6 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
       (_, offset) => galleryProducts[(activeSlideIndex + offset) % galleryProducts.length],
     );
   }, [galleryProducts, activeSlideIndex]);
-  const year = new Date().getFullYear();
-
   useEffect(() => {
     setActiveSlideIndex((index) => index % Math.max(galleryProducts.length, 1));
   }, [galleryProducts.length]);
@@ -186,14 +318,14 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
   return (
     <div className="storefront">
       <header className="site-header">
-        <Brand />
+        <Brand onAdmin={onAdmin} />
         <nav className="main-nav" aria-label="Main navigation">
           <a href="#collection">Collection</a>
-          <a href="#about">Our approach</a>
+          <a href="#about">Studio</a>
         </nav>
-        <button className="button button-dark header-admin" type="button" onClick={onAdmin}>
-          Studio admin <span aria-hidden="true">↗</span>
-        </button>
+        <a className="button button-dark header-admin" href="#about">
+          Message Us <span aria-hidden="true">↘</span>
+        </a>
       </header>
 
       <main>
@@ -225,7 +357,7 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
               </form>
               <div className="hero-actions">
                 <a className="button button-dark hero-primary" href="#collection">Explore the collection <span aria-hidden="true">↘</span></a>
-                <a className="button button-outline hero-secondary" href="#about">Our approach <span aria-hidden="true">↗</span></a>
+                <a className="button button-outline hero-secondary" href="#about">Contact the studio <span aria-hidden="true">↗</span></a>
               </div>
             </div>
             <div
@@ -339,50 +471,39 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
           )}
         </section>
 
-        <section className="feature-band" id="about">
-          <div className="feature-art" aria-hidden="true">
-            <span className="feature-ring" /><span className="feature-orb orb-red" />
-            <span className="feature-orb orb-blue" /><span className="feature-orb orb-purple" />
-            <span className="feature-cross">✳</span>
-          </div>
-          <div className="feature-copy">
-            <div className="eyebrow">A SMALL STUDIO WITH BIG IDEAS <span className="heading-rule" /></div>
-            <h2>Designed with care.<br /><span>Printed just for you.</span></h2>
-            <p>We believe the things you use every day can make you smile. Each piece begins with a simple idea, gets a little 3D-printed magic, and leaves our studio ready for its next chapter.</p>
-            <div className="approach-cta">
-              <div>
-                <span>READY TO FIND YOURS?</span>
-                <strong>Make a little room for something thoughtful.</strong>
-              </div>
-              <a className="button button-dark" href="#collection">Explore the object library <span aria-hidden="true">↗</span></a>
+        <section className="about-studio" aria-labelledby="about-studio-title">
+          <div className="about-studio-inner">
+            <div className="about-studio-copy">
+              <div className="about-studio-eyebrow">ABOUT US</div>
+              <h2 id="about-studio-title">Designed with care.<br /><span>Printed just for you.</span></h2>
             </div>
+            <p>
+              We believe the things you use every day can make you smile. Each piece begins with a simple idea, gets a little 3D-printed magic, and leaves our studio ready for its next chapter.
+            </p>
           </div>
         </section>
 
-        <section className="closing section-wrap">
-          <div className="eyebrow">GOOD DESIGN, CLOSE TO HOME <span className="heading-rule" /></div>
-          <div className="closing-content">
-            <h2>Made for today.<br /><span>Ready for every day.</span></h2>
-            <a className="button button-dark" href="#collection">Meet the collection <span aria-hidden="true">↗</span></a>
-          </div>
-          <p>3D by KD <span>·</span> Kulas Design <span>·</span> Your daily printing partner.</p>
-        </section>
+        <StudioContact />
 
-        <section className="shop-cta section-wrap" aria-labelledby="shop-cta-title">
-          <div className="shop-cta-copy">
-            <div className="eyebrow">YOUR NEXT FAVORITE OBJECT</div>
-            <h2 id="shop-cta-title">Make room for<br /><span>something different.</span></h2>
-            <p>Find a thoughtful little upgrade for your desk, your home, or someone you love.</p>
-          </div>
-          <a className="button button-dark" href="#collection">Browse the object shop <span aria-hidden="true">↗</span></a>
-          <div className="shop-cta-orbit" aria-hidden="true"><span>✳</span></div>
-        </section>
       </main>
 
       <footer className="site-footer">
-        <Brand footer />
-        <span>MADE WITH INTENTION, ONE LAYER AT A TIME.</span>
-        <span>© {year} 3D BY KD</span>
+        <div className="site-footer-inner">
+          <Brand footer />
+          <nav className="footer-nav" aria-label="Footer navigation">
+            <a href="#collection">Work</a>
+            <a href="#collection">Capabilities</a>
+            <a href="#about">Process</a>
+            <a href="#about">Studio</a>
+            <span>Facebook</span>
+            <span>Messenger</span>
+            <span>WhatsApp</span>
+          </nav>
+          <div className="footer-meta">
+            <span>© 2026 Kulas Design Inc. All rights reserved.</span>
+            <span>Catalogue managed in Sanity Studio</span>
+          </div>
+        </div>
       </footer>
     </div>
   );

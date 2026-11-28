@@ -29,10 +29,6 @@ function ProductEditor({
   const [modelFile, setModelFile] = useState(initialModelFile || null);
   const [thumbnailFile, setThumbnailFile] = useState(null);
   const [modelView, setModelView] = useState(product?.modelView);
-  const [modelRotation, setModelRotation] = useState(product?.modelRotation);
-  const [modelRotationDirection, setModelRotationDirection] = useState(
-    product?.modelRotationDirection || "right",
-  );
   const [selectedCategory, setSelectedCategory] = useState(product?.category || categories[0] || "");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState("");
@@ -85,8 +81,6 @@ function ProductEditor({
         featured: values.has("featured"),
         bestSelling: values.has("bestSelling"),
         modelView,
-        modelRotation,
-        modelRotationDirection,
         modelId: removeModel ? undefined : product?.modelId,
         modelName: removeModel ? "" : modelFile?.name || product?.modelName || "",
         modelFile: modelFile || undefined,
@@ -294,17 +288,6 @@ function ProductEditor({
             {hasModel && (
               <>
                 <p className="model-file-name">↗ {modelName}</p>
-                <label className="field model-rotation-direction">
-                  Horizontal turn-around on hover
-                  <select
-                    name="modelRotationDirection"
-                    value={modelRotationDirection}
-                    onChange={(event) => setModelRotationDirection(event.currentTarget.value)}
-                  >
-                    <option value="right">Turn to the right</option>
-                    <option value="left">Turn to the left</option>
-                  </select>
-                </label>
                 <ProductModelViewer
                   file={modelFile || undefined}
                   modelId={modelFile ? undefined : product?.modelId}
@@ -312,13 +295,10 @@ function ProductEditor({
                   className="editor-model-preview"
                   interactionMode="editor"
                   initialViewPosition={modelView}
-                  initialModelRotation={modelRotation}
-                  rotationDirection={modelRotationDirection}
                   onViewPositionChange={setModelView}
-                  onModelRotationChange={setModelRotation}
                 />
                 <p className="model-view-help">
-                  Hover turns the model around horizontally. Drag to set its starting view; hold Ctrl while dragging to adjust its orientation. Save to keep your changes.
+                  Drag to set the starting view. Save to keep your changes.
                 </p>
                 <button
                   className="row-action delete model-remove-button"

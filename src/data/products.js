@@ -120,8 +120,11 @@ export function readSavedState() {
           product.name.trim() && categorySet.has(product.category),
       )
       .map((product) => {
+        const normalizedProduct = { ...product };
+        delete normalizedProduct.modelRotation;
+        delete normalizedProduct.modelRotationDirection;
         return {
-          ...product,
+          ...normalizedProduct,
           price: Number(product.price),
           description:
             typeof product.description === "string" ? product.description : "",
@@ -143,19 +146,6 @@ export function readSavedState() {
                   polar: product.modelView.polar,
                 }
               : undefined,
-          modelRotation:
-            product.modelRotation &&
-            Number.isFinite(product.modelRotation.x) &&
-            Number.isFinite(product.modelRotation.y) &&
-            Number.isFinite(product.modelRotation.z)
-              ? {
-                  x: product.modelRotation.x,
-                  y: product.modelRotation.y,
-                  z: product.modelRotation.z,
-                }
-              : undefined,
-          modelRotationDirection:
-            product.modelRotationDirection === "left" ? "left" : "right",
           featured: product.featured === true,
           bestSelling: product.bestSelling === true,
         };

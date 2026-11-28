@@ -1,7 +1,6 @@
 import {
   Box3,
   DirectionalLight,
-  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -29,10 +28,7 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     interactionMode = "hover",
     enableZoom = true,
     initialViewPosition,
-    initialModelRotation,
-    rotationDirection = "right",
     onViewPositionChange,
-    onModelRotationChange,
   } = options;
   const scene = new Scene();
   const camera = new PerspectiveCamera(36, 1, 0.01, 1000);
@@ -58,12 +54,10 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   controls.enablePan = false;
   controls.enableZoom = enableZoom;
   controls.autoRotate = false;
-  controls.autoRotateSpeed = rotationDirection === "left" ? -2 : 2;
   controls.minDistance = 1.5;
   controls.maxDistance = 7;
 
   let model;
-  let modelPivot;
   let modelRadius = 0;
   let hasHomePosition = false;
   let isReturning = false;
@@ -77,11 +71,6 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   let returnFromDistance = 0;
   let returnHomeDistance = 0;
   let pointerInteraction = false;
-  let rotationInteraction = false;
-  let rotationPointerId = -1;
-  let lastPointerX = 0;
-  let lastPointerY = 0;
-  let interactionBlocked = false;
   let frameId = 0;
   let disposed = false;
   const beginReturnToHome = () => {
@@ -99,61 +88,10 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   const markPointerInteraction = (event) => {
     if (event.button !== 0 && event.pointerType !== "touch") return;
     pointerInteraction = true;
-    interactionBlocked = true;
-    controls.autoRotate = false;
-    if (interactionMode !== "editor" || !event.ctrlKey || !modelPivot) return;
-    rotationInteraction = true;
-    rotationPointerId = event.pointerId;
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    renderer.domElement.setPointerCapture(event.pointerId);
-  };
-  const handlePointerMove = (event) => {
-    if (!rotationInteraction || event.pointerId !== rotationPointerId) return;
-    modelPivot.rotation.y += (event.clientX - lastPointerX) * 0.01;
-    modelPivot.rotation.x += (event.clientY - lastPointerY) * 0.01;
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const finishModelRotation = (event) => {
-    if (!rotationInteraction || event.pointerId !== rotationPointerId) return;
-    rotationInteraction = false;
-    rotationPointerId = -1;
-    pointerInteraction = false;
-    onModelRotationChange?.({
-      x: modelPivot.rotation.x,
-      y: modelPivot.rotation.y,
-      z: modelPivot.rotation.z,
-    });
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const handlePointerEnter = (event) => {
-    if (event.pointerType === "touch") return;
-    isReturning = false;
-    controls.autoRotate =
-      interactionMode === "hover" && !interactionBlocked;
-  };
-  const handlePointerLeave = () => {
-    interactionBlocked = false;
-    controls.autoRotate = false;
-    if (interactionMode === "hover" && !pointerInteraction) beginReturnToHome();
   };
   renderer.domElement.addEventListener("pointerdown", markPointerInteraction, true);
-  renderer.domElement.addEventListener("pointermove", handlePointerMove, true);
-  renderer.domElement.addEventListener("pointerup", finishModelRotation, true);
-  renderer.domElement.addEventListener("pointercancel", finishModelRotation, true);
-  renderer.domElement.addEventListener("pointerenter", handlePointerEnter);
-  renderer.domElement.addEventListener("pointerleave", handlePointerLeave);
   controls.addEventListener("start", () => {
-    if (pointerInteraction) {
-      isReturning = false;
-      controls.autoRotate = false;
-    }
+    if (pointerInteraction) isReturning = false;
   });
   controls.addEventListener("end", () => {
     if (!pointerInteraction) return;
@@ -204,11 +142,6 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     window.cancelAnimationFrame(frameId);
     resizeObserver.disconnect();
     renderer.domElement.removeEventListener("pointerdown", markPointerInteraction, true);
-    renderer.domElement.removeEventListener("pointermove", handlePointerMove, true);
-    renderer.domElement.removeEventListener("pointerup", finishModelRotation, true);
-    renderer.domElement.removeEventListener("pointercancel", finishModelRotation, true);
-    renderer.domElement.removeEventListener("pointerenter", handlePointerEnter);
-    renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
     controls.dispose();
     if (model) disposeObject(model);
     renderer.dispose();
@@ -276,14 +209,7 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     model.position.sub(scaledBounds.getCenter(new Vector3()));
     model.updateMatrixWorld(true);
     modelRadius = scaledSize.length() / 2;
-    modelPivot = new Group();
-    modelPivot.rotation.set(
-      Number.isFinite(initialModelRotation?.x) ? initialModelRotation.x : 0,
-      Number.isFinite(initialModelRotation?.y) ? initialModelRotation.y : 0,
-      Number.isFinite(initialModelRotation?.z) ? initialModelRotation.z : 0,
-    );
-    modelPivot.add(model);
-    scene.add(modelPivot);
+    scene.add(model);
     camera.position.set(1, 0.8, 1);
     controls.target.set(0, 0, 0);
     fitCamera();
@@ -306,8 +232,8 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     hasHomePosition = true;
     onStatus(
       interactionMode === "editor"
-        ? "Drag to set the starting view · Ctrl-drag to rotate the model"
-        : "Hover to turn around · drag to orbit · release to reset",
+        ? "Drag to set the starting view · Save to keep your changes"
+        : "Drag to orbit · release to reset",
     );
 
     return cleanup;

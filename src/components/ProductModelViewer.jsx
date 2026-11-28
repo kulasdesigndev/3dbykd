@@ -9,10 +9,7 @@ export default function ProductModelViewer({
   interactionMode = "hover",
   enableZoom = true,
   initialViewPosition,
-  initialModelRotation,
-  rotationDirection = "right",
   onViewPositionChange,
-  onModelRotationChange,
   onReady,
 }) {
   const containerRef = useRef(null);
@@ -54,10 +51,7 @@ export default function ProductModelViewer({
             interactionMode,
             enableZoom,
             initialViewPosition,
-            initialModelRotation,
-            rotationDirection,
             onViewPositionChange,
-            onModelRotationChange,
           },
         );
         if (!active) {
@@ -86,9 +80,7 @@ export default function ProductModelViewer({
     modelName,
     interactionMode,
     enableZoom,
-    rotationDirection,
     onViewPositionChange,
-    onModelRotationChange,
     onReady,
   ]);
 

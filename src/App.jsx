@@ -28,8 +28,6 @@ function ProductDetails({ product, onClose }) {
               modelId={product.modelId}
               modelName={product.modelName}
               initialViewPosition={product.modelView}
-              initialModelRotation={product.modelRotation}
-              rotationDirection={product.modelRotationDirection}
               className="detail-model-preview"
             />
           ) : product.thumbnailId ? (
@@ -43,7 +41,6 @@ function ProductDetails({ product, onClose }) {
               <ProductArtwork visual={product.visual} />
             </div>
           )}
-          {product.modelId && <span className="detail-preview-label">INTERACTIVE 3D PREVIEW · DRAG TO ORBIT</span>}
         </div>
         <div className="detail-copy">
           <div className="detail-kicker">
