@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
+import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
 import logo from "../assets/kd-logo.png";
 
@@ -17,32 +18,61 @@ function Brand({ admin = false, footer = false }) {
 }
 
 function ProductCard({ product, onView }) {
+  const [isPreviewActive, setIsPreviewActive] = useState(false);
+  const [isModelReady, setIsModelReady] = useState(false);
+  const hasModel = Boolean(product.modelId);
+  const showModel = hasModel && (!product.thumbnailId || isPreviewActive);
+
   return (
     <article className="product-card">
       <div
-        className={`product-visual visual-${product.visual}`}
+        className={`product-visual visual-${product.visual}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}`}
         aria-hidden={product.modelId ? undefined : true}
+        onPointerEnter={() => {
+          if (hasModel && product.thumbnailId && !isPreviewActive) {
+            setIsPreviewActive(true);
+            setIsModelReady(false);
+          }
+        }}
+        onPointerLeave={() => {
+          if (hasModel && product.thumbnailId) {
+            setIsPreviewActive(false);
+            setIsModelReady(false);
+          }
+        }}
       >
-        {product.modelId ? (
+        {product.thumbnailId && (
+          <ProductThumbnail
+            thumbnailId={product.thumbnailId}
+            alt=""
+            className="product-card-thumbnail"
+          />
+        )}
+        {showModel ? (
           <ProductModelViewer
             modelId={product.modelId}
             modelName={product.modelName}
             initialViewPosition={product.modelView}
+            initialModelRotation={product.modelRotation}
             rotationDirection={product.modelRotationDirection}
-            className="product-card-model-preview"
+            className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
+            onReady={setIsModelReady}
           />
-        ) : (
+        ) : !product.thumbnailId && !hasModel ? (
           <ProductArtwork visual={product.visual} />
-        )}
-        {product.featured && <span className="product-badge featured">✳ STUDIO PICK</span>}
-        {product.bestSelling && <span className="product-badge best-selling">BEST SELLER</span>}
+        ) : null}
+        <div className="product-badges">
+          {product.featured && <span className="product-badge featured">✳ STUDIO PICK</span>}
+          {product.bestSelling && <span className="product-badge best-selling">BEST SELLER</span>}
+          {product.modelId && <span className="product-badge model-available">↻ 3D PREVIEW</span>}
+        </div>
         <button
           className="product-open"
           type="button"
           aria-label={`View ${product.name}`}
           onClick={() => onView(product)}
         >
-          ↗
+          <span>Quick view</span><b aria-hidden="true">↗</b>
         </button>
       </div>
       <div className="product-info">
@@ -57,46 +87,99 @@ function ProductCard({ product, onView }) {
   );
 }
 
+function HeroProjectCard({ product, index, onView }) {
+  return (
+    <button
+      className="hero-project-card"
+      type="button"
+      aria-label={`View ${product.name}`}
+      onClick={() => onView(product)}
+    >
+      <span className={`hero-project-visual glow-${index % 4}`}>
+        {product.thumbnailId ? (
+          <ProductThumbnail
+            thumbnailId={product.thumbnailId}
+            alt=""
+            className="hero-project-thumbnail"
+          />
+        ) : (
+          <ProductArtwork visual={product.visual} className="hero-project-art" />
+        )}
+        <span className="hero-project-category">{product.category}</span>
+        {product.modelId && <span className="hero-project-model">3D</span>}
+      </span>
+      <span className="hero-project-info">
+        <strong>{product.name}</strong>
+        <span>{formatPrice(product.price)} <b aria-hidden="true">↗</b></span>
+      </span>
+    </button>
+  );
+}
+
 export default function Storefront({ products, categories, onAdmin, onView }) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
-  const showcaseProducts = useMemo(
-    () => products.filter((product) => product.featured || product.bestSelling),
+  const galleryProducts = useMemo(
+    () => products
+      .filter((product) => product.featured || product.bestSelling)
+      .sort((first, second) => {
+        const firstPriority = Number(first.featured) * 2 + Number(first.bestSelling);
+        const secondPriority = Number(second.featured) * 2 + Number(second.bestSelling);
+        return secondPriority - firstPriority;
+      }),
     [products],
   );
-  const featured = showcaseProducts[activeSlideIndex % Math.max(showcaseProducts.length, 1)];
+  const visibleGalleryProducts = useMemo(() => {
+    if (!galleryProducts.length) return [];
+    return Array.from(
+      { length: Math.min(4, galleryProducts.length) },
+      (_, offset) => galleryProducts[(activeSlideIndex + offset) % galleryProducts.length],
+    );
+  }, [galleryProducts, activeSlideIndex]);
   const year = new Date().getFullYear();
 
   useEffect(() => {
-    setActiveSlideIndex((index) => index % Math.max(showcaseProducts.length, 1));
-  }, [showcaseProducts.length]);
+    setActiveSlideIndex((index) => index % Math.max(galleryProducts.length, 1));
+  }, [galleryProducts.length]);
 
   useEffect(() => {
-    if (showcaseProducts.length < 2 || isCarouselPaused) return undefined;
+    if (galleryProducts.length < 2 || isCarouselPaused) return undefined;
     const timer = window.setInterval(() => {
-      setActiveSlideIndex((index) => (index + 1) % showcaseProducts.length);
+      setActiveSlideIndex((index) => (index + 1) % galleryProducts.length);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [showcaseProducts.length, isCarouselPaused]);
+  }, [galleryProducts.length, isCarouselPaused]);
 
   function showPreviousSlide() {
-    setActiveSlideIndex((index) => (index - 1 + showcaseProducts.length) % showcaseProducts.length);
+    setActiveSlideIndex((index) => (index - 1 + galleryProducts.length) % galleryProducts.length);
   }
 
   function showNextSlide() {
-    setActiveSlideIndex((index) => (index + 1) % showcaseProducts.length);
+    setActiveSlideIndex((index) => (index + 1) % galleryProducts.length);
   }
 
   const filteredProducts = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
+    const queryTerms = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     return products.filter((product) => {
       const matchesCategory =
         activeCategory === "All" || product.category === activeCategory;
-      const searchable =
-        `${product.name} ${product.category} ${product.description}`.toLocaleLowerCase();
-      return matchesCategory && searchable.includes(query);
+      const searchable = [
+        product.name,
+        product.category,
+        product.description,
+        product.dimensions,
+        product.modelName,
+        product.modelId,
+        product.visual,
+        formatPrice(product.price),
+        product.price,
+        product.featured ? "featured studio pick" : "",
+        product.bestSelling ? "best seller top pick" : "",
+        "3d printed 3d printing 3d model product",
+      ].filter(Boolean).join(" ").toLocaleLowerCase();
+      return matchesCategory && queryTerms.every((term) => searchable.includes(term));
     });
   }, [products, activeCategory, search]);
 
@@ -115,87 +198,108 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
 
       <main>
         <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="status-dot" /> SMALL BATCH · MADE WITH INTENTION</div>
-            <h1 id="hero-title">A little more<br /><span>made for you.</span></h1>
-            <p>Everyday objects, with a little extra character. Thoughtfully designed and 3D printed by KD — Kulas Design.</p>
-            <div className="hero-actions">
-              <a className="button button-dark" href="#collection">Explore the collection <span aria-hidden="true">↘</span></a>
-              <span className="hero-note">Your daily printing partner.</span>
-            </div>
-            <div className="hero-foot"><span>01 — OBJECTS FOR EVERY DAY</span><span>DESIGNED & PRINTED BY KD</span></div>
-          </div>
-          <div
-            className="hero-art"
-            role="region"
-            aria-roledescription="carousel"
-            aria-label="Featured and best-selling products"
-            onPointerEnter={() => setIsCarouselPaused(true)}
-            onPointerLeave={() => setIsCarouselPaused(false)}
-          >
-            <div className="hero-orbit orbit-one" />
-            <div className="hero-orbit orbit-two" />
-            <div className="hero-stamp"><span>MADE<br />TO KEEP</span><span className="stamp-star">✳</span></div>
-            <div className="hero-model-frame" key={featured?.id} aria-hidden="true">
-              {featured?.modelId ? (
-                <ProductModelViewer
-                  modelId={featured.modelId}
-                  modelName={featured.modelName}
-                  initialViewPosition={featured.modelView}
-                  rotationDirection={featured.modelRotationDirection}
-                  className="hero-model-viewer"
+          <div className="hero-inner">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="status-dot" /> SMALL-BATCH 3D PRINT STUDIO</div>
+              <h1 id="hero-title">Objects with<br /><span>extra character.</span></h1>
+              <p>Distinctive everyday pieces, designed by KD and made layer by layer. Find something useful, playful, and unmistakably yours.</p>
+              <form
+                className="hero-search"
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
+                }}
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.7" /><path d="m13 13 4 4" /></svg>
+                <input
+                  id="hero-product-search"
+                  type="search"
+                  aria-label="Search the object collection"
+                  placeholder="Search objects, categories, or keywords"
+                  autoComplete="off"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
                 />
-              ) : featured ? (
-                <ProductArtwork visual={featured.visual} className="hero-product-art" />
-              ) : null}
-            </div>
-            <button
-              className="hero-caption"
-              type="button"
-              aria-label={featured ? `View ${featured.name}` : "Choose a featured product in the studio admin"}
-              onClick={() => featured ? onView(featured) : onAdmin()}
-            >
-              <span>{featured?.bestSelling ? "BEST SELLER" : "STUDIO PICK"}</span>
-              <strong>{featured ? featured.name.toLocaleUpperCase() : "CHOOSE A STUDIO PICK"}</strong>
-              <span>{featured ? formatPrice(featured.price) : "—"}</span>
-              <span aria-hidden="true">↗</span>
-            </button>
-            {showcaseProducts.length > 1 && (
-              <div className="hero-carousel-controls" aria-label="Featured product slides">
-                <button type="button" aria-label="Previous featured product" onClick={showPreviousSlide}>←</button>
-                <div className="hero-carousel-dots">
-                  {showcaseProducts.map((product, index) => (
-                    <button
-                      key={product.id}
-                      type="button"
-                      aria-label={`Show ${product.name}`}
-                      aria-pressed={index === activeSlideIndex}
-                      onClick={() => setActiveSlideIndex(index)}
-                    />
-                  ))}
-                </div>
-                <button type="button" aria-label="Next featured product" onClick={showNextSlide}>→</button>
+                <button type="submit" aria-label="Show search results"><span aria-hidden="true">↗</span></button>
+              </form>
+              <div className="hero-actions">
+                <a className="button button-dark hero-primary" href="#collection">Explore the collection <span aria-hidden="true">↘</span></a>
+                <a className="button button-outline hero-secondary" href="#about">Our approach <span aria-hidden="true">↗</span></a>
               </div>
-            )}
-            <div className="hero-side-note">A GOOD THING<br />TAKES SHAPE.</div>
+            </div>
+            <div
+              className="hero-gallery"
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="Selected studio objects"
+              onPointerEnter={() => setIsCarouselPaused(true)}
+              onPointerLeave={() => setIsCarouselPaused(false)}
+            >
+              <div className="hero-gallery-heading">
+                <strong>Made to be part of your everyday.</strong>
+              </div>
+              <div className="hero-project-grid">
+                {visibleGalleryProducts.map((product, index) => (
+                  <HeroProjectCard
+                    key={product.id}
+                    product={product}
+                    index={index}
+                    onView={onView}
+                  />
+                ))}
+                {!galleryProducts.length && (
+                  <button className="hero-gallery-empty" type="button" onClick={onAdmin}>
+                    <span>✳</span>
+                    <strong>Choose your hero products.</strong>
+                    <span>Mark products featured or best-selling in the studio admin ↗</span>
+                  </button>
+                )}
+              </div>
+              {galleryProducts.length > 1 && (
+                <div className="hero-carousel-controls" aria-label="Project gallery controls">
+                  <div className="hero-carousel-dots">
+                    {galleryProducts.map((product, index) => (
+                      <button
+                        key={product.id}
+                        type="button"
+                        aria-label={`Show ${product.name} in the gallery`}
+                        aria-pressed={index === activeSlideIndex}
+                        onClick={() => setActiveSlideIndex(index)}
+                      />
+                    ))}
+                  </div>
+                  <div className="hero-gallery-arrows">
+                    <button type="button" aria-label="Previous gallery products" onClick={showPreviousSlide}>←</button>
+                    <button type="button" aria-label="Next gallery products" onClick={showNextSlide}>→</button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="hero-index">KD / 3D PRINT STUDIO <span>{year}</span></div>
         </section>
 
-        <section className="ticker" aria-label="Studio promise">
-          <div className="ticker-track">
-            <span>MADE WITH CARE</span><i>✳</i><span>PRINTED FOR REAL LIFE</span><i>✳</i><span>DESIGNED BY KD</span><i>✳</i>
-            <span>MADE WITH CARE</span><i>✳</i><span>PRINTED FOR REAL LIFE</span><i>✳</i><span>DESIGNED BY KD</span><i>✳</i>
+        <section className="shop-highlights" aria-label="What makes these objects special">
+          <div className="shop-highlights-inner">
+            <div className="shop-highlight">
+              <div><strong>Original designs</strong><small>Created in the KD studio</small></div>
+            </div>
+            <div className="shop-highlight">
+              <div><strong>Made in small batches</strong><small>Printed layer by layer</small></div>
+            </div>
+            <div className="shop-highlight">
+              <div><strong>Objects for everyday</strong><small>Useful pieces with personality</small></div>
+            </div>
           </div>
         </section>
 
         <section className="collection section-wrap" id="collection" aria-labelledby="collection-title">
           <div className="section-heading">
             <div>
-              <div className="eyebrow library-eyebrow"><span className="library-spark">✳</span> THE OBJECT LIBRARY <span className="heading-rule" /> 01 / 04</div>
-              <h2 id="collection-title">Little things.<br /><span>Better days.</span></h2>
+              <div className="eyebrow library-eyebrow"><span className="library-spark">✳</span> THE OBJECT SHOP</div>
+              <h2 id="collection-title">Find your next<br /><span>favorite object.</span></h2>
             </div>
-            <p>Useful, playful, and made to earn their spot in your space. Find the piece that feels like yours.</p>
+            <p>Explore small-batch 3D printed pieces for your desk, home, and everyday routines. Pick the one that feels like yours.</p>
           </div>
           <div className="collection-toolbar">
             <div className="category-list" aria-label="Filter products by category">
@@ -212,13 +316,12 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
               ))}
             </div>
             <label className="search-box">
-              <span className="search-label">SEARCH THE LIBRARY</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.7" /><path d="m13 13 4 4" /></svg>
               <input
                 id="product-search"
                 type="search"
                 aria-label="Search products"
-                placeholder="Name, category, or keyword"
+                placeholder="Try a name, category, size, or keyword"
                 autoComplete="off"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -234,10 +337,6 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
           {filteredProducts.length === 0 && (
             <div className="empty-state"><span>✳</span><h3>No objects found — yet.</h3><p>Try a different search or category.</p></div>
           )}
-          <div className="collection-foot">
-            <span>SHOWING {filteredProducts.length} OF {products.length} OBJECT{products.length === 1 ? "" : "S"}</span>
-            <span>MADE SLOWLY. USED DAILY. <b>↗</b></span>
-          </div>
         </section>
 
         <section className="feature-band" id="about">
@@ -247,7 +346,7 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
             <span className="feature-cross">✳</span>
           </div>
           <div className="feature-copy">
-            <div className="eyebrow">A SMALL STUDIO WITH BIG IDEAS <span className="heading-rule" /> 02 / 04</div>
+            <div className="eyebrow">A SMALL STUDIO WITH BIG IDEAS <span className="heading-rule" /></div>
             <h2>Designed with care.<br /><span>Printed just for you.</span></h2>
             <p>We believe the things you use every day can make you smile. Each piece begins with a simple idea, gets a little 3D-printed magic, and leaves our studio ready for its next chapter.</p>
             <div className="approach-cta">
@@ -261,12 +360,22 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
         </section>
 
         <section className="closing section-wrap">
-          <div className="eyebrow">GOOD DESIGN, CLOSE TO HOME <span className="heading-rule" /> 03 / 04</div>
+          <div className="eyebrow">GOOD DESIGN, CLOSE TO HOME <span className="heading-rule" /></div>
           <div className="closing-content">
             <h2>Made for today.<br /><span>Ready for every day.</span></h2>
             <a className="button button-dark" href="#collection">Meet the collection <span aria-hidden="true">↗</span></a>
           </div>
           <p>3D by KD <span>·</span> Kulas Design <span>·</span> Your daily printing partner.</p>
+        </section>
+
+        <section className="shop-cta section-wrap" aria-labelledby="shop-cta-title">
+          <div className="shop-cta-copy">
+            <div className="eyebrow">YOUR NEXT FAVORITE OBJECT</div>
+            <h2 id="shop-cta-title">Make room for<br /><span>something different.</span></h2>
+            <p>Find a thoughtful little upgrade for your desk, your home, or someone you love.</p>
+          </div>
+          <a className="button button-dark" href="#collection">Browse the object shop <span aria-hidden="true">↗</span></a>
+          <div className="shop-cta-orbit" aria-hidden="true"><span>✳</span></div>
         </section>
       </main>
 

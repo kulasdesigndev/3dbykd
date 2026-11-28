@@ -3,8 +3,14 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 import Modal from "./components/Modal.jsx";
 import ProductArtwork from "./components/ProductArtwork.jsx";
 import ProductModelViewer from "./components/ProductModelViewer.jsx";
+import ProductThumbnail from "./components/ProductThumbnail.jsx";
 import Storefront from "./components/Storefront.jsx";
-import { deleteModelFile, saveModelFile } from "./data/modelStore.js";
+import {
+  deleteModelFile,
+  deleteThumbnailFile,
+  saveModelFile,
+  saveThumbnailFile,
+} from "./data/modelStore.js";
 import {
   formatPrice,
   readSavedState,
@@ -16,26 +22,42 @@ function ProductDetails({ product, onClose }) {
     <Modal className="detail-dialog" labelId="product-details-title" onClose={onClose}>
       <button className="icon-button detail-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
       <div className="detail-layout">
-        {product.modelId ? (
-          <ProductModelViewer
-            modelId={product.modelId}
-            modelName={product.modelName}
-            initialViewPosition={product.modelView}
-            rotationDirection={product.modelRotationDirection}
-            className="detail-model-preview"
-          />
-        ) : (
-          <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
-            <ProductArtwork visual={product.visual} />
-          </div>
-        )}
+        <div className="detail-visual-wrap">
+          {product.modelId ? (
+            <ProductModelViewer
+              modelId={product.modelId}
+              modelName={product.modelName}
+              initialViewPosition={product.modelView}
+              initialModelRotation={product.modelRotation}
+              rotationDirection={product.modelRotationDirection}
+              className="detail-model-preview"
+            />
+          ) : product.thumbnailId ? (
+            <ProductThumbnail
+              thumbnailId={product.thumbnailId}
+              alt={`${product.name} product photo`}
+              className="detail-thumbnail"
+            />
+          ) : (
+            <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
+              <ProductArtwork visual={product.visual} />
+            </div>
+          )}
+          {product.modelId && <span className="detail-preview-label">INTERACTIVE 3D PREVIEW · DRAG TO ORBIT</span>}
+        </div>
         <div className="detail-copy">
-          <div className="eyebrow">{product.featured ? "✳ STUDIO PICK" : "MADE WITH INTENTION"}</div>
+          <div className="detail-kicker">
+            {product.featured && <span className="detail-pick">✳ STUDIO PICK</span>}
+            <span>{product.category} · 3D PRINTED OBJECT</span>
+          </div>
           <h2 id="product-details-title">{product.name}</h2>
-          <p className="detail-dimensions">DIMENSIONS&nbsp; · &nbsp;{product.dimensions}</p>
           {product.description && <p>{product.description}</p>}
+          <div className="detail-specs">
+            <div><span>DIMENSIONS</span><strong>{product.dimensions}</strong></div>
+            <div><span>MADE BY</span><strong>KD studio · small batches</strong></div>
+          </div>
           <strong className="detail-price">{formatPrice(product.price)}</strong>
-          <button className="button button-dark" type="button" onClick={onClose}>Back to the collection</button>
+          <button className="button button-dark" type="button" onClick={onClose}>Continue shopping <span aria-hidden="true">↗</span></button>
         </div>
       </div>
     </Modal>
@@ -92,19 +114,40 @@ export default function App() {
   async function saveProduct(product) {
     const existing = products.find((item) => item.id === product.id);
     let modelId = product.modelId;
+    let thumbnailId = product.thumbnailId;
     if (product.modelFile) {
       modelId = await saveModelFile(product.modelFile);
     } else if (product.removeModel) {
       modelId = undefined;
     }
+    try {
+      if (product.thumbnailFile) {
+        thumbnailId = await saveThumbnailFile(product.thumbnailFile);
+      } else if (product.removeThumbnail) {
+        thumbnailId = undefined;
+      }
+    } catch (error) {
+      if (product.modelFile) await deleteModelFile(modelId);
+      throw error;
+    }
 
-    const { modelFile, removeModel, ...productData } = product;
+    const {
+      modelFile,
+      removeModel,
+      thumbnailFile,
+      removeThumbnail,
+      ...productData
+    } = product;
     const savedProduct = {
       ...productData,
       modelId,
       modelName: product.removeModel
         ? ""
         : product.modelFile?.name || existing?.modelName || "",
+      thumbnailId,
+      thumbnailName: product.removeThumbnail
+        ? ""
+        : product.thumbnailFile?.name || existing?.thumbnailName || "",
     };
     const updatedProducts = [...products];
     const existingIndex = updatedProducts.findIndex((item) => item.id === savedProduct.id);
@@ -120,6 +163,7 @@ export default function App() {
     );
     if (!saved) {
       if (product.modelFile) await deleteModelFile(modelId);
+      if (product.thumbnailFile) await deleteThumbnailFile(thumbnailId);
       return false;
     }
     if (existing?.modelId && existing.modelId !== modelId) {
@@ -127,6 +171,13 @@ export default function App() {
         await deleteModelFile(existing.modelId);
       } catch (error) {
         notify(`Product saved, but the previous model could not be removed: ${error.message}`, true);
+      }
+    }
+    if (existing?.thumbnailId && existing.thumbnailId !== thumbnailId) {
+      try {
+        await deleteThumbnailFile(existing.thumbnailId);
+      } catch (error) {
+        notify(`Product saved, but its previous thumbnail could not be removed: ${error.message}`, true);
       }
     }
     return true;
@@ -144,6 +195,13 @@ export default function App() {
         await deleteModelFile(product.modelId);
       } catch (error) {
         notify(`Product deleted, but its 3D model could not be removed: ${error.message}`, true);
+      }
+    }
+    if (saved && product.thumbnailId) {
+      try {
+        await deleteThumbnailFile(product.thumbnailId);
+      } catch (error) {
+        notify(`Product deleted, but its thumbnail could not be removed: ${error.message}`, true);
       }
     }
   }
@@ -177,7 +235,7 @@ export default function App() {
   }
 
   function addCategory(category) {
-    commit([...products], [...categories, category], "Category added.");
+    return commit([...products], [...categories, category], "Category added.");
   }
 
   function deleteCategory(category) {

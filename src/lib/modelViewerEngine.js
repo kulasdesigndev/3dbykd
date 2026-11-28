@@ -1,6 +1,7 @@
 import {
   Box3,
   DirectionalLight,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -26,9 +27,12 @@ function disposeObject(object) {
 export async function mountModelPreview(container, record, onStatus, signal, options = {}) {
   const {
     interactionMode = "hover",
+    enableZoom = true,
     initialViewPosition,
+    initialModelRotation,
     rotationDirection = "right",
     onViewPositionChange,
+    onModelRotationChange,
   } = options;
   const scene = new Scene();
   const camera = new PerspectiveCamera(36, 1, 0.01, 1000);
@@ -52,19 +56,20 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
   controls.enablePan = false;
+  controls.enableZoom = enableZoom;
   controls.autoRotate = false;
   controls.autoRotateSpeed = rotationDirection === "left" ? -2 : 2;
   controls.minDistance = 1.5;
   controls.maxDistance = 7;
 
   let model;
+  let modelPivot;
   let modelRadius = 0;
   let hasHomePosition = false;
   let isReturning = false;
   let returnStartTime = 0;
   const homeCameraPosition = new Vector3();
   const homeTarget = new Vector3();
-  const returnFromPosition = new Vector3();
   const returnFromTarget = new Vector3();
   const returnFromDirection = new Vector3();
   const returnHomeDirection = new Vector3();
@@ -72,26 +77,76 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   let returnFromDistance = 0;
   let returnHomeDistance = 0;
   let pointerInteraction = false;
+  let rotationInteraction = false;
+  let rotationPointerId = -1;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
   let interactionBlocked = false;
   let frameId = 0;
   let disposed = false;
+  const beginReturnToHome = () => {
+    if (!hasHomePosition) return;
+    returnFromTarget.copy(controls.target);
+    returnFromDirection.copy(camera.position).sub(returnFromTarget).normalize();
+    returnHomeDirection.copy(homeCameraPosition).sub(homeTarget).normalize();
+    returnFromDistance = camera.position.distanceTo(controls.target);
+    returnHomeDistance = homeCameraPosition.distanceTo(homeTarget);
+    returnStartTime = window.performance.now();
+    isReturning =
+      camera.position.distanceToSquared(homeCameraPosition) > 1e-8 ||
+      controls.target.distanceToSquared(homeTarget) > 1e-8;
+  };
   const markPointerInteraction = (event) => {
-    if (event.button === 0 || event.pointerType === "touch") {
-      pointerInteraction = true;
-      interactionBlocked = true;
-      controls.autoRotate = false;
-    }
+    if (event.button !== 0 && event.pointerType !== "touch") return;
+    pointerInteraction = true;
+    interactionBlocked = true;
+    controls.autoRotate = false;
+    if (interactionMode !== "editor" || !event.ctrlKey || !modelPivot) return;
+    rotationInteraction = true;
+    rotationPointerId = event.pointerId;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    renderer.domElement.setPointerCapture(event.pointerId);
+  };
+  const handlePointerMove = (event) => {
+    if (!rotationInteraction || event.pointerId !== rotationPointerId) return;
+    modelPivot.rotation.y += (event.clientX - lastPointerX) * 0.01;
+    modelPivot.rotation.x += (event.clientY - lastPointerY) * 0.01;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const finishModelRotation = (event) => {
+    if (!rotationInteraction || event.pointerId !== rotationPointerId) return;
+    rotationInteraction = false;
+    rotationPointerId = -1;
+    pointerInteraction = false;
+    onModelRotationChange?.({
+      x: modelPivot.rotation.x,
+      y: modelPivot.rotation.y,
+      z: modelPivot.rotation.z,
+    });
+    event.preventDefault();
+    event.stopImmediatePropagation();
   };
   const handlePointerEnter = (event) => {
     if (event.pointerType === "touch") return;
+    isReturning = false;
     controls.autoRotate =
       interactionMode === "hover" && !interactionBlocked;
   };
   const handlePointerLeave = () => {
     interactionBlocked = false;
     controls.autoRotate = false;
+    if (interactionMode === "hover" && !pointerInteraction) beginReturnToHome();
   };
   renderer.domElement.addEventListener("pointerdown", markPointerInteraction, true);
+  renderer.domElement.addEventListener("pointermove", handlePointerMove, true);
+  renderer.domElement.addEventListener("pointerup", finishModelRotation, true);
+  renderer.domElement.addEventListener("pointercancel", finishModelRotation, true);
   renderer.domElement.addEventListener("pointerenter", handlePointerEnter);
   renderer.domElement.addEventListener("pointerleave", handlePointerLeave);
   controls.addEventListener("start", () => {
@@ -111,16 +166,7 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
       });
       return;
     }
-    returnFromPosition.copy(camera.position);
-    returnFromTarget.copy(controls.target);
-    returnFromDirection.copy(camera.position).sub(returnFromTarget).normalize();
-    returnHomeDirection.copy(homeCameraPosition).sub(homeTarget).normalize();
-    returnFromDistance = camera.position.distanceTo(controls.target);
-    returnHomeDistance = homeCameraPosition.distanceTo(homeTarget);
-    returnStartTime = window.performance.now();
-    isReturning =
-      camera.position.distanceToSquared(homeCameraPosition) > 1e-8 ||
-      controls.target.distanceToSquared(homeTarget) > 1e-8;
+    beginReturnToHome();
   });
   const fitCamera = () => {
     if (!modelRadius) return;
@@ -158,6 +204,9 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     window.cancelAnimationFrame(frameId);
     resizeObserver.disconnect();
     renderer.domElement.removeEventListener("pointerdown", markPointerInteraction, true);
+    renderer.domElement.removeEventListener("pointermove", handlePointerMove, true);
+    renderer.domElement.removeEventListener("pointerup", finishModelRotation, true);
+    renderer.domElement.removeEventListener("pointercancel", finishModelRotation, true);
     renderer.domElement.removeEventListener("pointerenter", handlePointerEnter);
     renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
     controls.dispose();
@@ -174,7 +223,7 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
       const progress = Math.min((window.performance.now() - returnStartTime) / 520, 1);
       const easedProgress = 1 - (1 - progress) ** 3;
       controls.target.lerpVectors(returnFromTarget, homeTarget, easedProgress);
-      returnDirection.copy(returnFromDirection).slerp(returnHomeDirection, easedProgress);
+      returnDirection.copy(returnFromDirection).lerp(returnHomeDirection, easedProgress).normalize();
       const distance =
         returnFromDistance + (returnHomeDistance - returnFromDistance) * easedProgress;
       camera.position.copy(controls.target).addScaledVector(returnDirection, distance);
@@ -211,6 +260,7 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
       return () => {};
     }
 
+    model.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(model);
     const size = bounds.getSize(new Vector3());
     const largestSide = Math.max(size.x, size.y, size.z);
@@ -218,11 +268,22 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
       throw new Error("This 3D model does not contain a printable mesh.");
     }
 
-    model.position.sub(bounds.getCenter(new Vector3()));
     const modelScale = 1.7 / largestSide;
-    model.scale.setScalar(modelScale);
-    modelRadius = (size.length() * modelScale) / 2;
-    scene.add(model);
+    model.scale.multiplyScalar(modelScale);
+    model.updateMatrixWorld(true);
+    const scaledBounds = new Box3().setFromObject(model);
+    const scaledSize = scaledBounds.getSize(new Vector3());
+    model.position.sub(scaledBounds.getCenter(new Vector3()));
+    model.updateMatrixWorld(true);
+    modelRadius = scaledSize.length() / 2;
+    modelPivot = new Group();
+    modelPivot.rotation.set(
+      Number.isFinite(initialModelRotation?.x) ? initialModelRotation.x : 0,
+      Number.isFinite(initialModelRotation?.y) ? initialModelRotation.y : 0,
+      Number.isFinite(initialModelRotation?.z) ? initialModelRotation.z : 0,
+    );
+    modelPivot.add(model);
+    scene.add(modelPivot);
     camera.position.set(1, 0.8, 1);
     controls.target.set(0, 0, 0);
     fitCamera();
@@ -245,8 +306,8 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     hasHomePosition = true;
     onStatus(
       interactionMode === "editor"
-        ? "Drag to set the starting view"
-        : "Hover to rotate · drag to orbit · release to reset",
+        ? "Drag to set the starting view · Ctrl-drag to rotate the model"
+        : "Hover to turn around · drag to orbit · release to reset",
     );
 
     return cleanup;

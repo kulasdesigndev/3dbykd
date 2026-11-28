@@ -104,7 +104,9 @@ export function readSavedState() {
           Number.isFinite(Number(product.price)) &&
           typeof product.dimensions === "string" &&
           (product.modelId === undefined || typeof product.modelId === "string") &&
-          (product.modelName === undefined || typeof product.modelName === "string"),
+          (product.modelName === undefined || typeof product.modelName === "string") &&
+          (product.thumbnailId === undefined || typeof product.thumbnailId === "string") &&
+          (product.thumbnailName === undefined || typeof product.thumbnailName === "string"),
       )
     ) {
       throw new Error("Saved studio data has an unexpected format.");
@@ -128,6 +130,10 @@ export function readSavedState() {
             typeof product.modelId === "string" ? product.modelId : undefined,
           modelName:
             typeof product.modelName === "string" ? product.modelName : "",
+          thumbnailId:
+            typeof product.thumbnailId === "string" ? product.thumbnailId : undefined,
+          thumbnailName:
+            typeof product.thumbnailName === "string" ? product.thumbnailName : "",
           modelView:
             product.modelView &&
             Number.isFinite(product.modelView.azimuth) &&
@@ -135,6 +141,17 @@ export function readSavedState() {
               ? {
                   azimuth: product.modelView.azimuth,
                   polar: product.modelView.polar,
+                }
+              : undefined,
+          modelRotation:
+            product.modelRotation &&
+            Number.isFinite(product.modelRotation.x) &&
+            Number.isFinite(product.modelRotation.y) &&
+            Number.isFinite(product.modelRotation.z)
+              ? {
+                  x: product.modelRotation.x,
+                  y: product.modelRotation.y,
+                  z: product.modelRotation.z,
                 }
               : undefined,
           modelRotationDirection:

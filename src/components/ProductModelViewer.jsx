@@ -7,9 +7,13 @@ export default function ProductModelViewer({
   modelName = "",
   className = "",
   interactionMode = "hover",
+  enableZoom = true,
   initialViewPosition,
+  initialModelRotation,
   rotationDirection = "right",
   onViewPositionChange,
+  onModelRotationChange,
+  onReady,
 }) {
   const containerRef = useRef(null);
   const [status, setStatus] = useState("Loading 3D model…");
@@ -40,13 +44,20 @@ export default function ProductModelViewer({
         const dispose = await mountModelPreview(
           container,
           record,
-          (message) => active && setStatus(message),
+          (message) => {
+            if (!active) return;
+            setStatus(message);
+            onReady?.(true);
+          },
           abortController.signal,
           {
             interactionMode,
+            enableZoom,
             initialViewPosition,
+            initialModelRotation,
             rotationDirection,
             onViewPositionChange,
+            onModelRotationChange,
           },
         );
         if (!active) {
@@ -74,8 +85,11 @@ export default function ProductModelViewer({
     modelId,
     modelName,
     interactionMode,
+    enableZoom,
     rotationDirection,
     onViewPositionChange,
+    onModelRotationChange,
+    onReady,
   ]);
 
   return (

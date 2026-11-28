@@ -2,17 +2,42 @@ import { useState } from "react";
 import Modal from "./Modal.jsx";
 import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
+import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
 import logo from "../assets/kd-logo.png";
 
 const MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024;
 const SUPPORTED_MODEL_EXTENSIONS = /\.(stl|3mf)$/i;
+const MAX_THUMBNAIL_FILE_SIZE = 10 * 1024 * 1024;
+const SUPPORTED_THUMBNAIL_EXTENSIONS = /\.(png|jpe?g|webp|gif)$/i;
+const SUPPORTED_THUMBNAIL_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
 
-function ProductEditor({ product, categories, onSave, onClose, initialModelFile }) {
+function ProductEditor({
+  product,
+  categories,
+  onSave,
+  onSaveCategory,
+  onClose,
+  initialModelFile,
+}) {
   const [error, setError] = useState("");
   const [modelFile, setModelFile] = useState(initialModelFile || null);
+  const [thumbnailFile, setThumbnailFile] = useState(null);
   const [modelView, setModelView] = useState(product?.modelView);
+  const [modelRotation, setModelRotation] = useState(product?.modelRotation);
+  const [modelRotationDirection, setModelRotationDirection] = useState(
+    product?.modelRotationDirection || "right",
+  );
+  const [selectedCategory, setSelectedCategory] = useState(product?.category || categories[0] || "");
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [newCategory, setNewCategory] = useState("");
   const [removeModel, setRemoveModel] = useState(false);
+  const [removeThumbnail, setRemoveThumbnail] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function submitProduct(event) {
@@ -41,6 +66,10 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
       setError("3D model files must be smaller than 100 MB.");
       return;
     }
+    if (thumbnailFile && thumbnailFile.size > MAX_THUMBNAIL_FILE_SIZE) {
+      setError("Product thumbnails must be smaller than 10 MB.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -56,11 +85,18 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
         featured: values.has("featured"),
         bestSelling: values.has("bestSelling"),
         modelView,
-        modelRotationDirection: String(values.get("modelRotationDirection") || "right"),
+        modelRotation,
+        modelRotationDirection,
         modelId: removeModel ? undefined : product?.modelId,
         modelName: removeModel ? "" : modelFile?.name || product?.modelName || "",
         modelFile: modelFile || undefined,
         removeModel,
+        thumbnailId: removeThumbnail ? undefined : product?.thumbnailId,
+        thumbnailName: removeThumbnail
+          ? ""
+          : thumbnailFile?.name || product?.thumbnailName || "",
+        thumbnailFile: thumbnailFile || undefined,
+        removeThumbnail,
       });
       if (saved) onClose();
       else setError("Your changes could not be saved. Check browser storage and try again.");
@@ -88,14 +124,58 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
     setError("");
   }
 
+  function chooseThumbnail(event) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (
+      !SUPPORTED_THUMBNAIL_EXTENSIONS.test(file.name) ||
+      (file.type && !SUPPORTED_THUMBNAIL_TYPES.has(file.type))
+    ) {
+      setError("Choose a PNG, JPG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > MAX_THUMBNAIL_FILE_SIZE) {
+      setError("Product thumbnails must be smaller than 10 MB.");
+      return;
+    }
+    setThumbnailFile(file);
+    setRemoveThumbnail(false);
+    setError("");
+  }
+
+  function addProductCategory() {
+    const name = newCategory.trim();
+    if (!name) {
+      setError("Enter a category name.");
+      return;
+    }
+    if (categories.some((category) => category.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      setError("That category already exists.");
+      return;
+    }
+    if (!onSaveCategory(name)) {
+      setError("The category could not be saved. Check browser storage and try again.");
+      return;
+    }
+    setSelectedCategory(name);
+    setNewCategory("");
+    setShowNewCategory(false);
+    setError("");
+  }
+
   const hasModel = !removeModel && (modelFile || product?.modelId);
   const modelName = modelFile?.name || product?.modelName || "";
+  const hasThumbnail = !removeThumbnail && (thumbnailFile || product?.thumbnailId);
+  const thumbnailName = thumbnailFile?.name || product?.thumbnailName || "";
 
   return (
     <Modal
       className="product-dialog"
       labelId="product-dialog-title"
       onClose={onClose}
+      closeOnBackdrop={false}
+      closeOnCancel={false}
     >
       <form onSubmit={submitProduct}>
         <div className="dialog-top">
@@ -116,12 +196,38 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
               defaultValue={product?.name || initialModelFile?.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") || ""}
             />
           </label>
-          <label className="field">
+          <div className="field">
             Category
-            <select name="category" required defaultValue={product?.category || categories[0]}>
+            <select
+              name="category"
+              required
+              value={selectedCategory}
+              onChange={(event) => setSelectedCategory(event.currentTarget.value)}
+            >
               {categories.map((category) => <option key={category} value={category}>{category}</option>)}
             </select>
-          </label>
+            {showNewCategory ? (
+              <div className="inline-category-create">
+                <input
+                  aria-label="New category name"
+                  maxLength={30}
+                  placeholder="New category name"
+                  value={newCategory}
+                  onChange={(event) => setNewCategory(event.currentTarget.value)}
+                />
+                <button className="button button-outline" type="button" onClick={addProductCategory}>Add</button>
+                <button className="row-action" type="button" onClick={() => { setShowNewCategory(false); setNewCategory(""); }}>Cancel</button>
+              </div>
+            ) : (
+              <button
+                className="inline-category-trigger"
+                type="button"
+                onClick={() => setShowNewCategory(true)}
+              >
+                ＋ Create a new category
+              </button>
+            )}
+          </div>
           <label className="field">
             Price <span className="field-hint">PHP</span>
             <div className="input-prefix">
@@ -139,6 +245,41 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
           </label>
           <div className="model-upload field-wide">
             <div className="model-upload-heading">
+              <span className="field">Product thumbnail <span className="field-hint">PNG, JPG, WebP, GIF · max 10 MB</span></span>
+              <label className="button button-outline model-file-button">
+                {hasThumbnail ? "Replace image" : "Choose image"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
+                  onChange={chooseThumbnail}
+                />
+              </label>
+            </div>
+            <p className="model-upload-help">This image appears on the storefront product card. It is optional; the 3D preview or artwork remains as a fallback.</p>
+            {hasThumbnail && (
+              <>
+                <p className="model-file-name">↗ {thumbnailName}</p>
+                <ProductThumbnail
+                  file={thumbnailFile || undefined}
+                  thumbnailId={thumbnailFile ? undefined : product?.thumbnailId}
+                  alt={`Thumbnail preview for ${product?.name || "new product"}`}
+                  className="editor-thumbnail-preview"
+                />
+                <button
+                  className="row-action delete model-remove-button"
+                  type="button"
+                  onClick={() => {
+                    setThumbnailFile(null);
+                    setRemoveThumbnail(true);
+                  }}
+                >
+                  Remove thumbnail
+                </button>
+              </>
+            )}
+          </div>
+          <div className="model-upload field-wide">
+            <div className="model-upload-heading">
               <span className="field">3D model <span className="field-hint">STL or 3MF</span></span>
               <label className="button button-outline model-file-button">
                 {hasModel ? "Replace model" : "Choose model"}
@@ -154,13 +295,14 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
               <>
                 <p className="model-file-name">↗ {modelName}</p>
                 <label className="field model-rotation-direction">
-                  Hover rotation direction
+                  Horizontal turn-around on hover
                   <select
                     name="modelRotationDirection"
-                    defaultValue={product?.modelRotationDirection || "right"}
+                    value={modelRotationDirection}
+                    onChange={(event) => setModelRotationDirection(event.currentTarget.value)}
                   >
-                    <option value="right">Clockwise</option>
-                    <option value="left">Counterclockwise</option>
+                    <option value="right">Turn to the right</option>
+                    <option value="left">Turn to the left</option>
                   </select>
                 </label>
                 <ProductModelViewer
@@ -170,11 +312,13 @@ function ProductEditor({ product, categories, onSave, onClose, initialModelFile 
                   className="editor-model-preview"
                   interactionMode="editor"
                   initialViewPosition={modelView}
-                  rotationDirection={product?.modelRotationDirection || "right"}
+                  initialModelRotation={modelRotation}
+                  rotationDirection={modelRotationDirection}
                   onViewPositionChange={setModelView}
+                  onModelRotationChange={setModelRotation}
                 />
                 <p className="model-view-help">
-                  Drag the model to set its starting view. {modelView ? "Starting view updated; save the product to keep it." : "Save the product after adjusting the view."}
+                  Hover turns the model around horizontally. Drag to set its starting view; hold Ctrl while dragging to adjust its orientation. Save to keep your changes.
                 </p>
                 <button
                   className="row-action delete model-remove-button"
@@ -284,7 +428,11 @@ function ProductRow({ product, onEdit, onDelete, onToggleFeatured, onToggleBestS
       <td>
         <div className="table-product">
           <span className={`table-thumb visual-${product.visual}`} aria-hidden="true">
-            <ProductArtwork visual={product.visual} />
+            {product.thumbnailId ? (
+              <ProductThumbnail thumbnailId={product.thumbnailId} alt="" />
+            ) : (
+              <ProductArtwork visual={product.visual} />
+            )}
           </span>
           <b>{product.name}</b>
         </div>
@@ -451,6 +599,7 @@ export default function AdminDashboard({
           categories={categories}
           initialModelFile={initialModelFile}
           onSave={saveProduct}
+          onSaveCategory={onSaveCategory}
           onClose={() => {
             setEditingProduct(undefined);
             setInitialModelFile(null);

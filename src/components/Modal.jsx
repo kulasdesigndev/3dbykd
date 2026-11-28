@@ -1,6 +1,13 @@
 import { useEffect, useRef } from "react";
 
-export default function Modal({ className = "", labelId, onClose, children }) {
+export default function Modal({
+  className = "",
+  labelId,
+  onClose,
+  children,
+  closeOnBackdrop = true,
+  closeOnCancel = true,
+}) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -17,9 +24,12 @@ export default function Modal({ className = "", labelId, onClose, children }) {
       ref={dialogRef}
       className={`dialog ${className}`}
       aria-labelledby={labelId}
-      onCancel={onClose}
+      onCancel={(event) => {
+        if (closeOnCancel) onClose();
+        else event.preventDefault();
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (closeOnBackdrop && event.target === event.currentTarget) onClose();
       }}
     >
       {children}
