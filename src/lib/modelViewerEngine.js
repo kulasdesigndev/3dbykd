@@ -1,18 +1,23 @@
 import {
   Box3,
   DirectionalLight,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Quaternion,
   Scene,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
+
+const ROTATION_SPEED = (Math.PI * 2) / 210;
+const DAMPING = 0.08;
+const PRESET_DURATION = 400;
 
 function disposeObject(object) {
   object.traverse((child) => {
@@ -23,16 +28,70 @@ function disposeObject(object) {
   });
 }
 
-export async function mountModelPreview(container, record, onStatus, signal, options = {}) {
+function isQuaternionArray(value) {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every(Number.isFinite) &&
+    Math.hypot(...value) > 0
+  );
+}
+
+function getPresetQuaternion(preset) {
+  const yAxis = new Vector3(0, 1, 0);
+  const xAxis = new Vector3(1, 0, 0);
+  switch (preset) {
+    case "back":
+      return new Quaternion().setFromAxisAngle(yAxis, Math.PI);
+    case "left":
+      return new Quaternion().setFromAxisAngle(yAxis, Math.PI / 2);
+    case "right":
+      return new Quaternion().setFromAxisAngle(yAxis, -Math.PI / 2);
+    case "top":
+      return new Quaternion().setFromAxisAngle(xAxis, Math.PI / 2);
+    case "bottom":
+      return new Quaternion().setFromAxisAngle(xAxis, -Math.PI / 2);
+    case "isometric": {
+      const rotateY = new Quaternion().setFromAxisAngle(yAxis, Math.PI / 4);
+      const rotateX = new Quaternion().setFromAxisAngle(
+        xAxis,
+        (35.264 * Math.PI) / 180,
+      );
+      return rotateX.multiply(rotateY);
+    }
+    case "front":
+    default:
+      return new Quaternion();
+  }
+}
+
+function normalizeAngle(angle) {
+  const fullTurn = Math.PI * 2;
+  return ((angle + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
+}
+
+export async function mountModelPreview(
+  container,
+  record,
+  onStatus,
+  signal,
+  options = {},
+) {
   const {
-    interactionMode = "hover",
-    enableZoom = true,
-    initialViewPosition,
-    onViewPositionChange,
+    editable = false,
+    initialOrientation = null,
+    onOrientationChange,
   } = options;
   const scene = new Scene();
+  const spinGroup = new Group();
+  const orientGroup = new Group();
+  scene.add(spinGroup);
+  spinGroup.add(orientGroup);
+
   const camera = new PerspectiveCamera(36, 1, 0.01, 1000);
-  camera.position.set(0, 0, 4);
+  camera.up.set(0, 1, 0);
+  camera.position.set(1, 0, 1);
+  camera.lookAt(0, 0, 0);
   scene.add(new HemisphereLight(0xfff4ea, 0x746e82, 2.2));
 
   const keyLight = new DirectionalLight(0xffffff, 3.2);
@@ -47,65 +106,32 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x000000, 0);
+  renderer.domElement.style.touchAction = "none";
   container.replaceChildren(renderer.domElement);
-
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = false;
-  controls.enablePan = false;
-  controls.enableZoom = enableZoom;
-  controls.autoRotate = false;
-  controls.minDistance = 1.5;
-  controls.maxDistance = 7;
 
   let model;
   let modelRadius = 0;
-  let hasHomePosition = false;
-  let isReturning = false;
-  let returnStartTime = 0;
-  const homeCameraPosition = new Vector3();
-  const homeTarget = new Vector3();
-  const returnFromTarget = new Vector3();
-  const returnFromDirection = new Vector3();
-  const returnHomeDirection = new Vector3();
-  const returnDirection = new Vector3();
-  let returnFromDistance = 0;
-  let returnHomeDistance = 0;
-  let pointerInteraction = false;
+  let spinVelocity = 0;
+  let isDragging = false;
+  let idleTime = 0;
+  let snapping = false;
+  let pointerId = null;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+  let lastPointerMoveTime = 0;
+  let orientationAnimation = null;
+  let previousFrameTime;
   let frameId = 0;
   let disposed = false;
-  const beginReturnToHome = () => {
-    if (!hasHomePosition) return;
-    returnFromTarget.copy(controls.target);
-    returnFromDirection.copy(camera.position).sub(returnFromTarget).normalize();
-    returnHomeDirection.copy(homeCameraPosition).sub(homeTarget).normalize();
-    returnFromDistance = camera.position.distanceTo(controls.target);
-    returnHomeDistance = homeCameraPosition.distanceTo(homeTarget);
-    returnStartTime = window.performance.now();
-    isReturning =
-      camera.position.distanceToSquared(homeCameraPosition) > 1e-8 ||
-      controls.target.distanceToSquared(homeTarget) > 1e-8;
+
+  const recenterOrientedModel = () => {
+    orientGroup.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(model);
+    orientGroup.position.sub(bounds.getCenter(new Vector3()));
+    orientGroup.updateMatrixWorld(true);
+    return new Box3().setFromObject(model);
   };
-  const markPointerInteraction = (event) => {
-    if (event.button !== 0 && event.pointerType !== "touch") return;
-    pointerInteraction = true;
-  };
-  renderer.domElement.addEventListener("pointerdown", markPointerInteraction, true);
-  controls.addEventListener("start", () => {
-    if (pointerInteraction) isReturning = false;
-  });
-  controls.addEventListener("end", () => {
-    if (!pointerInteraction) return;
-    pointerInteraction = false;
-    if (!hasHomePosition) return;
-    if (interactionMode === "editor") {
-      onViewPositionChange?.({
-        azimuth: controls.getAzimuthalAngle(),
-        polar: controls.getPolarAngle(),
-      });
-      return;
-    }
-    beginReturnToHome();
-  });
+
   const fitCamera = () => {
     if (!modelRadius) return;
     const verticalHalfFov = (camera.fov * Math.PI) / 360;
@@ -114,15 +140,11 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     );
     const limitingHalfFov = Math.min(verticalHalfFov, horizontalHalfFov);
     const distance = (modelRadius / Math.sin(limitingHalfFov)) * 1.15;
-    const direction = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(controls.target).addScaledVector(direction, distance);
-    controls.maxDistance = Math.max(7, distance * 2);
-    if (hasHomePosition) {
-      const homeDirection = homeCameraPosition.clone().sub(homeTarget).normalize();
-      homeCameraPosition.copy(homeTarget).addScaledVector(homeDirection, distance);
-    }
-    controls.update();
+    camera.position.set(distance / Math.SQRT2, 0, distance / Math.SQRT2);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
   };
+
   const resize = () => {
     const { width, height } = container.getBoundingClientRect();
     if (!width || !height) return;
@@ -131,9 +153,108 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     camera.updateProjectionMatrix();
     fitCamera();
   };
+
+  const onPointerDown = (event) => {
+    if (!model || (event.button !== 0 && event.pointerType !== "touch")) return;
+    if (editable) orientationAnimation = null;
+    else {
+      idleTime = 0;
+      snapping = false;
+    }
+    pointerId = event.pointerId;
+    isDragging = true;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    lastPointerMoveTime = window.performance.now();
+    spinVelocity = 0;
+    renderer.domElement.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  const onPointerMove = (event) => {
+    if (event.pointerId !== pointerId) return;
+    const deltaX = event.clientX - lastPointerX;
+    const deltaY = event.clientY - lastPointerY;
+    const now = window.performance.now();
+    const moveDelta = Math.max((now - lastPointerMoveTime) / 1000, 1 / 240);
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    lastPointerMoveTime = now;
+    if (editable) {
+      const cameraUp = new Vector3(0, 1, 0);
+      const cameraRight = new Vector3().setFromMatrixColumn(
+        camera.matrixWorld,
+        0,
+      ).normalize();
+      const horizontalRotation = new Quaternion().setFromAxisAngle(
+        cameraUp,
+        deltaX * ROTATION_SPEED,
+      );
+      const verticalRotation = new Quaternion().setFromAxisAngle(
+        cameraRight,
+        deltaY * ROTATION_SPEED,
+      );
+      orientGroup.quaternion
+        .premultiply(horizontalRotation)
+        .premultiply(verticalRotation)
+        .normalize();
+      recenterOrientedModel();
+    } else {
+      const rotation = deltaX * ROTATION_SPEED;
+      spinGroup.rotation.y += rotation;
+      if (deltaX !== 0) {
+        spinVelocity = (rotation / moveDelta) * DAMPING;
+      }
+      idleTime = 0;
+      snapping = false;
+    }
+    event.preventDefault();
+  };
+
+  const finishPointer = (event, releaseCapture) => {
+    if (pointerId === null || (event && event.pointerId !== pointerId)) return;
+    const releasedPointerId = pointerId;
+    pointerId = null;
+    isDragging = false;
+    if (!editable) idleTime = 0;
+    if (
+      releaseCapture &&
+      renderer.domElement.hasPointerCapture(releasedPointerId)
+    ) {
+      renderer.domElement.releasePointerCapture(releasedPointerId);
+    }
+    if (editable && model) {
+      onOrientationChange?.(orientGroup.quaternion.toArray());
+    }
+  };
+  const onPointerUp = (event) => finishPointer(event, true);
+  const onLostPointerCapture = (event) => finishPointer(event, false);
+  const onWindowBlur = () => finishPointer(null, true);
+  const onPointerLeave = (event) => {
+    if (
+      pointerId === event.pointerId &&
+      renderer.domElement.hasPointerCapture(event.pointerId)
+    ) {
+      return;
+    }
+    finishPointer(event, false);
+  };
+
+  renderer.domElement.addEventListener("pointerdown", onPointerDown);
+  renderer.domElement.addEventListener("pointermove", onPointerMove);
+  renderer.domElement.addEventListener("pointerup", onPointerUp);
+  renderer.domElement.addEventListener("pointercancel", onPointerUp);
+  renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+  if (!editable) {
+    renderer.domElement.addEventListener(
+      "lostpointercapture",
+      onLostPointerCapture,
+    );
+    window.addEventListener("blur", onWindowBlur);
+  }
+
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
-  resize();
 
   const cleanup = () => {
     if (disposed) return;
@@ -141,28 +262,95 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
     signal?.removeEventListener("abort", cleanup);
     window.cancelAnimationFrame(frameId);
     resizeObserver.disconnect();
-    renderer.domElement.removeEventListener("pointerdown", markPointerInteraction, true);
-    controls.dispose();
+    renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+    renderer.domElement.removeEventListener("pointermove", onPointerMove);
+    renderer.domElement.removeEventListener("pointerup", onPointerUp);
+    renderer.domElement.removeEventListener("pointercancel", onPointerUp);
+    renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+    if (!editable) {
+      renderer.domElement.removeEventListener(
+        "lostpointercapture",
+        onLostPointerCapture,
+      );
+      window.removeEventListener("blur", onWindowBlur);
+    }
     if (model) disposeObject(model);
     renderer.dispose();
     container.replaceChildren();
   };
+  cleanup.setOrientationPreset = (preset) => {
+    if (!editable || !model) return;
+    orientationAnimation = {
+      start: orientGroup.quaternion.clone(),
+      target: getPresetQuaternion(preset),
+      startTime: window.performance.now(),
+    };
+  };
   signal?.addEventListener("abort", cleanup, { once: true });
+  resize();
 
   const render = () => {
+    const frameTime = window.performance.now();
+    const delta = previousFrameTime === undefined
+      ? 0
+      : Math.min(Math.max((frameTime - previousFrameTime) / 1000, 0), 0.1);
+    previousFrameTime = frameTime;
     if (disposed) return;
     frameId = window.requestAnimationFrame(render);
-    if (isReturning) {
-      const progress = Math.min((window.performance.now() - returnStartTime) / 520, 1);
+    if (editable && orientationAnimation) {
+      const progress = Math.min(
+        (window.performance.now() - orientationAnimation.startTime) / PRESET_DURATION,
+        1,
+      );
       const easedProgress = 1 - (1 - progress) ** 3;
-      controls.target.lerpVectors(returnFromTarget, homeTarget, easedProgress);
-      returnDirection.copy(returnFromDirection).lerp(returnHomeDirection, easedProgress).normalize();
-      const distance =
-        returnFromDistance + (returnHomeDistance - returnFromDistance) * easedProgress;
-      camera.position.copy(controls.target).addScaledVector(returnDirection, distance);
-      if (progress === 1) isReturning = false;
+      orientGroup.quaternion.slerpQuaternions(
+        orientationAnimation.start,
+        orientationAnimation.target,
+        easedProgress,
+      );
+      recenterOrientedModel();
+      if (progress === 1) {
+        orientationAnimation = null;
+        onOrientationChange?.(orientGroup.quaternion.toArray());
+      }
+    } else if (!editable) {
+      if (isDragging || Math.abs(spinVelocity) > 0.001) {
+        idleTime = 0;
+        snapping = false;
+      } else {
+        idleTime += delta;
+        if (idleTime >= 1) {
+          const normalizedAngle = normalizeAngle(spinGroup.rotation.y);
+          if (Math.abs(normalizedAngle) > 0.001) {
+            if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+              spinGroup.rotation.y = 0;
+              snapping = false;
+            } else {
+              snapping = true;
+            }
+          } else {
+            spinGroup.rotation.y = 0;
+            snapping = false;
+          }
+        }
+      }
+
+      if (!isDragging && Math.abs(spinVelocity) > 0.001) {
+        spinGroup.rotation.y += spinVelocity * delta;
+      }
+      spinVelocity *= Math.exp(-delta * 6);
+      if (Math.abs(spinVelocity) <= 0.001) spinVelocity = 0;
+
+      if (snapping) {
+        spinGroup.rotation.y = normalizeAngle(spinGroup.rotation.y);
+        spinGroup.rotation.y +=
+          (0 - spinGroup.rotation.y) * (1 - Math.exp(-delta * 4));
+        if (Math.abs(spinGroup.rotation.y) < 0.001) {
+          spinGroup.rotation.y = 0;
+          snapping = false;
+        }
+      }
     }
-    controls.update();
     renderer.render(scene, camera);
   };
   render();
@@ -201,39 +389,23 @@ export async function mountModelPreview(container, record, onStatus, signal, opt
       throw new Error("This 3D model does not contain a printable mesh.");
     }
 
-    const modelScale = 1.7 / largestSide;
-    model.scale.multiplyScalar(modelScale);
+    model.scale.multiplyScalar(1.7 / largestSide);
     model.updateMatrixWorld(true);
     const scaledBounds = new Box3().setFromObject(model);
-    const scaledSize = scaledBounds.getSize(new Vector3());
     model.position.sub(scaledBounds.getCenter(new Vector3()));
     model.updateMatrixWorld(true);
-    modelRadius = scaledSize.length() / 2;
-    scene.add(model);
-    camera.position.set(1, 0.8, 1);
-    controls.target.set(0, 0, 0);
-    fitCamera();
-    if (
-      Number.isFinite(initialViewPosition?.azimuth) &&
-      Number.isFinite(initialViewPosition?.polar)
-    ) {
-      const distance = camera.position.distanceTo(controls.target);
-      camera.position
-        .setFromSphericalCoords(
-          distance,
-          Math.max(0.01, Math.min(Math.PI - 0.01, initialViewPosition.polar)),
-          initialViewPosition.azimuth,
-        )
-        .add(controls.target);
-      controls.update();
+    orientGroup.add(model);
+
+    if (isQuaternionArray(initialOrientation)) {
+      orientGroup.quaternion.fromArray(initialOrientation).normalize();
     }
-    homeCameraPosition.copy(camera.position);
-    homeTarget.copy(controls.target);
-    hasHomePosition = true;
+    const orientedBounds = recenterOrientedModel();
+    modelRadius = orientedBounds.getSize(new Vector3()).length() / 2;
+    resize();
     onStatus(
-      interactionMode === "editor"
+      editable
         ? "Drag to set the starting view · Save to keep your changes"
-        : "Drag to orbit · release to reset",
+        : "Drag to spin",
     );
 
     return cleanup;

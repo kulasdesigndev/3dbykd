@@ -152,7 +152,7 @@ function ProductCard({ product, onView }) {
           <ProductModelViewer
             modelId={product.modelId}
             modelName={product.modelName}
-            initialViewPosition={product.modelView}
+            initialOrientation={product.orientation}
             className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
             onReady={setIsModelReady}
           />
@@ -188,6 +188,8 @@ function ProductCard({ product, onView }) {
 function HeroProjectCard({ product, index, onView }) {
   const [isPreviewActive, setIsPreviewActive] = useState(false);
   const [isModelReady, setIsModelReady] = useState(false);
+  const modelPointerStart = useRef(null);
+  const didDragModel = useRef(false);
   const hasModel = Boolean(product.modelId);
 
   return (
@@ -195,11 +197,35 @@ function HeroProjectCard({ product, index, onView }) {
       className="hero-project-card"
       type="button"
       aria-label={`View ${product.name}`}
+      onPointerDownCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest(".hero-project-model-preview")) {
+          modelPointerStart.current = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+          };
+          didDragModel.current = false;
+        }
+      }}
+      onPointerMoveCapture={(event) => {
+        const start = modelPointerStart.current;
+        if (!start || start.pointerId !== event.pointerId) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
+          didDragModel.current = true;
+        }
+      }}
+      onPointerCancelCapture={() => {
+        modelPointerStart.current = null;
+        didDragModel.current = false;
+      }}
       onClick={(event) => {
-        if (
+        const clickedModel =
           event.target instanceof Element &&
-          event.target.closest(".hero-project-model-preview")
-        ) {
+          event.target.closest(".hero-project-model-preview");
+        const draggedModel = clickedModel && didDragModel.current;
+        modelPointerStart.current = null;
+        didDragModel.current = false;
+        if (draggedModel) {
           return;
         }
         onView(product);
@@ -233,8 +259,7 @@ function HeroProjectCard({ product, index, onView }) {
           <ProductModelViewer
             modelId={product.modelId}
             modelName={product.modelName}
-            initialViewPosition={product.modelView}
-            enableZoom={false}
+            initialOrientation={product.orientation}
             className="hero-project-model-preview"
             onReady={setIsModelReady}
           />
@@ -250,7 +275,7 @@ function HeroProjectCard({ product, index, onView }) {
   );
 }
 
-export default function Storefront({ products, categories, onAdmin, onView }) {
+export default function Storefront({ products, categories, onAdmin, onView, onHeroView = onView }) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
@@ -377,7 +402,7 @@ export default function Storefront({ products, categories, onAdmin, onView }) {
                     key={product.id}
                     product={product}
                     index={index}
-                    onView={onView}
+                    onView={onHeroView}
                   />
                 ))}
                 {!galleryProducts.length && (

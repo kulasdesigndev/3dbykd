@@ -28,7 +28,24 @@ function ProductEditor({
   const [error, setError] = useState("");
   const [modelFile, setModelFile] = useState(initialModelFile || null);
   const [thumbnailFile, setThumbnailFile] = useState(null);
-  const [modelView, setModelView] = useState(product?.modelView);
+  const [thumbnailFiles, setThumbnailFiles] = useState([]);
+  const [thumbnailIds, setThumbnailIds] = useState(
+    product?.thumbnailIds?.length
+      ? product.thumbnailIds
+      : product?.thumbnailId
+        ? [product.thumbnailId]
+        : [],
+  );
+  const [thumbnailNames, setThumbnailNames] = useState(
+    product?.thumbnailNames?.length
+      ? product.thumbnailNames
+      : product?.thumbnailName
+        ? [product.thumbnailName]
+        : [],
+  );
+  const [orientation, setOrientation] = useState(product?.orientation ?? null);
+  const [initialOrientation, setInitialOrientation] = useState(product?.orientation ?? null);
+  const [viewerKey, setViewerKey] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState(product?.category || categories[0] || "");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState("");
@@ -80,7 +97,7 @@ function ProductEditor({
         visual: product?.visual || "buddy",
         featured: values.has("featured"),
         bestSelling: values.has("bestSelling"),
-        modelView,
+        orientation,
         modelId: removeModel ? undefined : product?.modelId,
         modelName: removeModel ? "" : modelFile?.name || product?.modelName || "",
         modelFile: modelFile || undefined,
@@ -90,6 +107,14 @@ function ProductEditor({
           ? ""
           : thumbnailFile?.name || product?.thumbnailName || "",
         thumbnailFile: thumbnailFile || undefined,
+        thumbnailFiles: thumbnailFiles.length ? thumbnailFiles : undefined,
+        thumbnailIds: removeThumbnail ? [] : thumbnailIds,
+        thumbnailNames: removeThumbnail
+          ? []
+          : [
+              ...thumbnailNames,
+              ...thumbnailFiles.map((file) => file.name),
+            ],
         removeThumbnail,
       });
       if (saved) onClose();
@@ -119,21 +144,24 @@ function ProductEditor({
   }
 
   function chooseThumbnail(event) {
-    const file = event.currentTarget.files?.[0];
+    const files = Array.from(event.currentTarget.files || []);
     event.currentTarget.value = "";
-    if (!file) return;
-    if (
+    if (!files.length) return;
+    const invalidFile = files.find((file) =>
       !SUPPORTED_THUMBNAIL_EXTENSIONS.test(file.name) ||
       (file.type && !SUPPORTED_THUMBNAIL_TYPES.has(file.type))
-    ) {
-      setError("Choose a PNG, JPG, WebP, or GIF image.");
+    );
+    if (invalidFile) {
+      setError("Choose PNG, JPG, WebP, or GIF images.");
       return;
     }
-    if (file.size > MAX_THUMBNAIL_FILE_SIZE) {
+    const oversizedFile = files.find((file) => file.size > MAX_THUMBNAIL_FILE_SIZE);
+    if (oversizedFile) {
       setError("Product thumbnails must be smaller than 10 MB.");
       return;
     }
-    setThumbnailFile(file);
+    setThumbnailFiles((current) => [...current, ...files]);
+    setThumbnailFile(files[0]);
     setRemoveThumbnail(false);
     setError("");
   }
@@ -160,8 +188,15 @@ function ProductEditor({
 
   const hasModel = !removeModel && (modelFile || product?.modelId);
   const modelName = modelFile?.name || product?.modelName || "";
-  const hasThumbnail = !removeThumbnail && (thumbnailFile || product?.thumbnailId);
-  const thumbnailName = thumbnailFile?.name || product?.thumbnailName || "";
+  const hasThumbnail =
+    !removeThumbnail &&
+    (thumbnailFiles.length > 0 || thumbnailIds.length > 0 || thumbnailFile || product?.thumbnailId);
+  const thumbnailName =
+    thumbnailFiles[0]?.name ||
+    thumbnailNames[0] ||
+    thumbnailFile?.name ||
+    product?.thumbnailName ||
+    "";
 
   return (
     <Modal
@@ -239,35 +274,73 @@ function ProductEditor({
           </label>
           <div className="model-upload field-wide">
             <div className="model-upload-heading">
-              <span className="field">Product thumbnail <span className="field-hint">PNG, JPG, WebP, GIF · max 10 MB</span></span>
+              <span className="field">Product images <span className="field-hint">PNG, JPG, WebP, GIF · max 10 MB each</span></span>
               <label className="button button-outline model-file-button">
-                {hasThumbnail ? "Replace image" : "Choose image"}
+                {hasThumbnail ? "Add images" : "Choose images"}
                 <input
                   type="file"
+                  multiple
                   accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
                   onChange={chooseThumbnail}
                 />
               </label>
             </div>
-            <p className="model-upload-help">This image appears on the storefront product card. It is optional; the 3D preview or artwork remains as a fallback.</p>
+            <p className="model-upload-help">The first image appears on the storefront card. All images appear in the quick view gallery.</p>
             {hasThumbnail && (
               <>
-                <p className="model-file-name">↗ {thumbnailName}</p>
-                <ProductThumbnail
-                  file={thumbnailFile || undefined}
-                  thumbnailId={thumbnailFile ? undefined : product?.thumbnailId}
-                  alt={`Thumbnail preview for ${product?.name || "new product"}`}
-                  className="editor-thumbnail-preview"
-                />
+                <p className="model-file-name">↗ {thumbnailIds.length + thumbnailFiles.length} image{thumbnailIds.length + thumbnailFiles.length === 1 ? "" : "s"} selected</p>
+                <div className="editor-thumbnail-grid">
+                  {thumbnailIds.map((thumbnailId, index) => (
+                    <div className="editor-thumbnail-item" key={thumbnailId}>
+                      <ProductThumbnail
+                        thumbnailId={thumbnailId}
+                        alt={thumbnailNames[index] || `Product image ${index + 1}`}
+                        className="editor-thumbnail-preview"
+                      />
+                      <button
+                        className="row-action delete"
+                        type="button"
+                        onClick={() => {
+                          setThumbnailIds((current) => current.filter((id) => id !== thumbnailId));
+                          setThumbnailNames((current) => current.filter((_, nameIndex) => nameIndex !== index));
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {thumbnailFiles.map((file, index) => (
+                    <div className="editor-thumbnail-item" key={`${file.name}-${file.lastModified}-${index}`}>
+                      <ProductThumbnail
+                        file={file}
+                        alt={file.name}
+                        className="editor-thumbnail-preview"
+                      />
+                      <button
+                        className="row-action delete"
+                        type="button"
+                        onClick={() => {
+                          setThumbnailFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
+                          setThumbnailFile(null);
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
                 <button
                   className="row-action delete model-remove-button"
                   type="button"
                   onClick={() => {
                     setThumbnailFile(null);
+                    setThumbnailFiles([]);
+                    setThumbnailIds([]);
+                    setThumbnailNames([]);
                     setRemoveThumbnail(true);
                   }}
                 >
-                  Remove thumbnail
+                  Remove all images
                 </button>
               </>
             )}
@@ -293,13 +366,27 @@ function ProductEditor({
                   modelId={modelFile ? undefined : product?.modelId}
                   modelName={modelName}
                   className="editor-model-preview"
-                  interactionMode="editor"
-                  initialViewPosition={modelView}
-                  onViewPositionChange={setModelView}
+                  editable
+                  key={viewerKey}
+                  initialOrientation={initialOrientation}
+                  onOrientationChange={setOrientation}
                 />
                 <p className="model-view-help">
-                  Drag to set the starting view. Save to keep your changes.
+                  Drag to set the starting view · Save to keep your changes
                 </p>
+                <button
+                  className="row-action model-remove-button"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setOrientation(null);
+                    setInitialOrientation(null);
+                    setViewerKey((key) => key + 1);
+                    setError("");
+                  }}
+                >
+                  Reset orientation
+                </button>
                 <button
                   className="row-action delete model-remove-button"
                   type="button"

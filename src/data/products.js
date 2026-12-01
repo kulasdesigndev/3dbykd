@@ -1,5 +1,24 @@
 export const STORAGE_KEY = "3d-by-kd-studio-v1";
 
+export function isValidOrientation(orientation) {
+  return (
+    orientation === null ||
+    (Array.isArray(orientation) &&
+      orientation.length === 4 &&
+      orientation.every(Number.isFinite) &&
+      Math.hypot(...orientation) > 0)
+  );
+}
+
+export function normalizeOrientation(orientation) {
+  if (!isValidOrientation(orientation)) {
+    throw new Error("Orientation must contain four finite quaternion values.");
+  }
+  if (orientation === null) return null;
+  const magnitude = Math.hypot(...orientation);
+  return orientation.map((value) => value / magnitude);
+}
+
 export const DEFAULT_CATEGORIES = [
   "Desk companions",
   "Home & living",
@@ -82,7 +101,10 @@ export function readSavedState() {
     if (!saved) {
       return {
         categories: [...DEFAULT_CATEGORIES],
-        products: DEFAULT_PRODUCTS.map((product) => ({ ...product })),
+        products: DEFAULT_PRODUCTS.map((product) => ({
+          ...product,
+          orientation: null,
+        })),
       };
     }
 
@@ -106,7 +128,13 @@ export function readSavedState() {
           (product.modelId === undefined || typeof product.modelId === "string") &&
           (product.modelName === undefined || typeof product.modelName === "string") &&
           (product.thumbnailId === undefined || typeof product.thumbnailId === "string") &&
-          (product.thumbnailName === undefined || typeof product.thumbnailName === "string"),
+          (product.thumbnailName === undefined || typeof product.thumbnailName === "string") &&
+          (product.thumbnailIds === undefined ||
+            (Array.isArray(product.thumbnailIds) &&
+              product.thumbnailIds.every((id) => typeof id === "string"))) &&
+          (product.thumbnailNames === undefined ||
+            (Array.isArray(product.thumbnailNames) &&
+              product.thumbnailNames.every((name) => typeof name === "string"))),
       )
     ) {
       throw new Error("Saved studio data has an unexpected format.");
@@ -123,6 +151,11 @@ export function readSavedState() {
         const normalizedProduct = { ...product };
         delete normalizedProduct.modelRotation;
         delete normalizedProduct.modelRotationDirection;
+        delete normalizedProduct.modelView;
+        delete normalizedProduct.startView;
+        delete normalizedProduct.cameraPosition;
+        delete normalizedProduct.cameraQuaternion;
+        delete normalizedProduct.cameraRotation;
         return {
           ...normalizedProduct,
           price: Number(product.price),
@@ -137,15 +170,19 @@ export function readSavedState() {
             typeof product.thumbnailId === "string" ? product.thumbnailId : undefined,
           thumbnailName:
             typeof product.thumbnailName === "string" ? product.thumbnailName : "",
-          modelView:
-            product.modelView &&
-            Number.isFinite(product.modelView.azimuth) &&
-            Number.isFinite(product.modelView.polar)
-              ? {
-                  azimuth: product.modelView.azimuth,
-                  polar: product.modelView.polar,
-                }
-              : undefined,
+          thumbnailIds: Array.isArray(product.thumbnailIds)
+            ? product.thumbnailIds.filter((id) => typeof id === "string")
+            : typeof product.thumbnailId === "string"
+              ? [product.thumbnailId]
+              : [],
+          thumbnailNames: Array.isArray(product.thumbnailNames)
+            ? product.thumbnailNames.filter((name) => typeof name === "string")
+            : typeof product.thumbnailName === "string" && product.thumbnailName
+              ? [product.thumbnailName]
+              : [],
+          orientation: isValidOrientation(product.orientation)
+            ? normalizeOrientation(product.orientation)
+            : null,
           featured: product.featured === true,
           bestSelling: product.bestSelling === true,
         };
@@ -155,7 +192,10 @@ export function readSavedState() {
   } catch (error) {
     return {
       categories: [...DEFAULT_CATEGORIES],
-      products: DEFAULT_PRODUCTS.map((product) => ({ ...product })),
+      products: DEFAULT_PRODUCTS.map((product) => ({
+        ...product,
+        orientation: null,
+      })),
       error: `Couldn't read saved studio data: ${error.message}`,
     };
   }

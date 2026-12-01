@@ -1,20 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { readModelFile } from "../data/modelStore.js";
 
+const VIEW_PRESETS = [
+  ["Front", "front"],
+  ["Back", "back"],
+  ["Left", "left"],
+  ["Right", "right"],
+  ["Top", "top"],
+  ["Bottom", "bottom"],
+  ["Isometric", "isometric"],
+];
+
 export default function ProductModelViewer({
   file,
   modelId,
   modelName = "",
   className = "",
-  interactionMode = "hover",
-  enableZoom = true,
-  initialViewPosition,
-  onViewPositionChange,
+  editable = false,
+  initialOrientation = null,
+  onOrientationChange,
   onReady,
 }) {
   const containerRef = useRef(null);
+  const previewControllerRef = useRef(null);
   const [status, setStatus] = useState("Loading 3D model…");
   const [error, setError] = useState("");
+  const [previewReady, setPreviewReady] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -22,6 +33,8 @@ export default function ProductModelViewer({
     let active = true;
     let disposePreview;
     const abortController = new AbortController();
+    previewControllerRef.current = null;
+    setPreviewReady(false);
     setError("");
     setStatus("Loading 3D model…");
 
@@ -44,14 +57,14 @@ export default function ProductModelViewer({
           (message) => {
             if (!active) return;
             setStatus(message);
+            setPreviewReady(true);
             onReady?.(true);
           },
           abortController.signal,
           {
-            interactionMode,
-            enableZoom,
-            initialViewPosition,
-            onViewPositionChange,
+            editable,
+            initialOrientation,
+            onOrientationChange,
           },
         );
         if (!active) {
@@ -59,6 +72,7 @@ export default function ProductModelViewer({
           return;
         }
         disposePreview = dispose;
+        previewControllerRef.current = dispose;
       } catch (loadError) {
         if (active) {
           setError(loadError.message || "Could not load this 3D model.");
@@ -72,28 +86,45 @@ export default function ProductModelViewer({
       active = false;
       abortController.abort();
       disposePreview?.();
+      previewControllerRef.current = null;
       container.replaceChildren();
     };
   }, [
     file,
     modelId,
     modelName,
-    interactionMode,
-    enableZoom,
-    onViewPositionChange,
+    editable,
+    initialOrientation,
+    onOrientationChange,
     onReady,
   ]);
 
   return (
-    <div className={`model-preview ${className}`.trim()}>
-      <div
-        ref={containerRef}
-        className="model-preview-canvas"
-        role="img"
-        aria-label={`Interactive 3D preview${modelName ? ` of ${modelName}` : ""}`}
-      />
-      {status && <span className="model-preview-status" role="status">{status}</span>}
-      {error && <span className="model-preview-error" role="alert">{error}</span>}
-    </div>
+    <>
+      <div className={`model-preview ${className}`.trim()}>
+        <div
+          ref={containerRef}
+          className="model-preview-canvas"
+          role="img"
+          aria-label={`Interactive 3D preview${modelName ? ` of ${modelName}` : ""}`}
+        />
+        {status && <span className="model-preview-status" role="status">{status}</span>}
+        {error && <span className="model-preview-error" role="alert">{error}</span>}
+      </div>
+      {editable && previewReady && (
+        <div className="model-orientation-presets" aria-label="Orientation presets">
+          {VIEW_PRESETS.map(([label, preset]) => (
+            <button
+              key={preset}
+              className="row-action"
+              type="button"
+              onClick={() => previewControllerRef.current?.setOrientationPreset?.(preset)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

@@ -13,32 +13,83 @@ import {
 } from "./data/modelStore.js";
 import {
   formatPrice,
+  isValidOrientation,
+  normalizeOrientation,
   readSavedState,
   STORAGE_KEY,
 } from "./data/products.js";
 
 function ProductDetails({ product, onClose }) {
+  const [selectedViewIndex, setSelectedViewIndex] = useState(0);
+  useEffect(() => {
+    setSelectedViewIndex(0);
+  }, [product]);
+  const description =
+    typeof product.description === "string" && product.description.trim()
+      ? product.description.trim()
+      : product.modelId
+        ? `Explore ${product.name} as a 3D model. Part of the ${product.category} collection, it measures ${product.dimensions}.`
+        : "";
+  const thumbnailIds = product.thumbnailIds?.length
+    ? product.thumbnailIds
+    : product.thumbnailId
+      ? [product.thumbnailId]
+      : [];
+  const imageOffset = product.modelId ? 1 : 0;
+  const selectedImageIndex = selectedViewIndex - imageOffset;
+  const hasMultipleViews = thumbnailIds.length > 0 && (product.modelId || thumbnailIds.length > 1);
+
   return (
     <Modal className="detail-dialog" labelId="product-details-title" onClose={onClose}>
       <button className="icon-button detail-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
       <div className="detail-layout">
-        <div className="detail-visual-wrap">
-          {product.modelId ? (
-            <ProductModelViewer
-              modelId={product.modelId}
-              modelName={product.modelName}
-              initialViewPosition={product.modelView}
-              className="detail-model-preview"
-            />
-          ) : product.thumbnailId ? (
-            <ProductThumbnail
-              thumbnailId={product.thumbnailId}
-              alt={`${product.name} product photo`}
-              className="detail-thumbnail"
-            />
-          ) : (
-            <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
-              <ProductArtwork visual={product.visual} />
+        <div className={`detail-gallery${hasMultipleViews ? " has-views" : ""}`}>
+          <div className="detail-visual-wrap">
+            {product.modelId && selectedViewIndex === 0 ? (
+              <ProductModelViewer
+                modelId={product.modelId}
+                modelName={product.modelName}
+                initialOrientation={product.orientation}
+                className="detail-model-preview"
+              />
+            ) : thumbnailIds.length > 0 ? (
+              <ProductThumbnail
+                thumbnailId={thumbnailIds[Math.max(0, selectedImageIndex)] || thumbnailIds[0]}
+                alt={`${product.name} product photo ${Math.max(1, selectedImageIndex + 1)}`}
+                className="detail-thumbnail"
+              />
+            ) : (
+              <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
+                <ProductArtwork visual={product.visual} />
+              </div>
+            )}
+          </div>
+          {hasMultipleViews && (
+            <div className="detail-image-strip" aria-label="Product views">
+              {product.modelId && (
+                <button
+                  className={`detail-image-option detail-model-option${selectedViewIndex === 0 ? " active" : ""}`}
+                  type="button"
+                  aria-label="View 3D model"
+                  aria-pressed={selectedViewIndex === 0}
+                  onClick={() => setSelectedViewIndex(0)}
+                >
+                  <span aria-hidden="true">↻</span>
+                  <small>3D</small>
+                </button>
+              )}
+              {thumbnailIds.map((thumbnailId, index) => (
+                <button
+                  className={`detail-image-option${selectedViewIndex === index + imageOffset ? " active" : ""}`}
+                  type="button"
+                  key={thumbnailId}
+                  aria-label={`View product image ${index + 1}`}
+                  aria-pressed={selectedViewIndex === index + imageOffset}
+                  onClick={() => setSelectedViewIndex(index + imageOffset)}
+                >
+                  <ProductThumbnail thumbnailId={thumbnailId} alt="" />
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -48,7 +99,7 @@ function ProductDetails({ product, onClose }) {
             <span>{product.category} · 3D PRINTED OBJECT</span>
           </div>
           <h2 id="product-details-title">{product.name}</h2>
-          {product.description && <p>{product.description}</p>}
+          {description && <p>{description}</p>}
           <div className="detail-specs">
             <div><span>DIMENSIONS</span><strong>{product.dimensions}</strong></div>
             <div><span>MADE BY</span><strong>KD studio · small batches</strong></div>
@@ -77,10 +128,18 @@ export default function App() {
   const [viewingProduct, setViewingProduct] = useState(null);
   const [toast, setToast] = useState({ message: "", isError: false });
   const toastTimer = useRef(null);
+  const heroProductTimer = useRef(null);
+  const heroScrollEndHandler = useRef(null);
 
   useEffect(() => {
     if (initialState.error) notify(initialState.error, true);
-    return () => window.clearTimeout(toastTimer.current);
+    return () => {
+      window.clearTimeout(toastTimer.current);
+      window.clearTimeout(heroProductTimer.current);
+      if (heroScrollEndHandler.current) {
+        document.removeEventListener("scrollend", heroScrollEndHandler.current);
+      }
+    };
   }, []);
 
   function notify(message, isError = false) {
@@ -89,6 +148,49 @@ export default function App() {
     toastTimer.current = window.setTimeout(
       () => setToast({ message: "", isError: false }),
       3300,
+    );
+  }
+
+  function viewHeroProduct(product) {
+    const collection = document.getElementById("collection");
+    if (!collection) {
+      setViewingProduct(product);
+      return;
+    }
+
+    window.clearTimeout(heroProductTimer.current);
+    if (heroScrollEndHandler.current) {
+      document.removeEventListener("scrollend", heroScrollEndHandler.current);
+      heroScrollEndHandler.current = null;
+    }
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const distance = Math.abs(collection.getBoundingClientRect().top);
+    const openQuickView = () => {
+      window.clearTimeout(heroProductTimer.current);
+      document.removeEventListener("scrollend", openQuickView);
+      if (heroScrollEndHandler.current === openQuickView) {
+        heroScrollEndHandler.current = null;
+      }
+      setViewingProduct(product);
+    };
+
+    collection.scrollIntoView({
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+
+    if (prefersReducedMotion || distance < 4) {
+      openQuickView();
+      return;
+    }
+
+    heroScrollEndHandler.current = openQuickView;
+    document.addEventListener("scrollend", openQuickView, { once: true });
+    heroProductTimer.current = window.setTimeout(
+      openQuickView,
+      Math.min(1600, Math.max(600, distance * 0.5)),
     );
   }
 
@@ -109,6 +211,9 @@ export default function App() {
   }
 
   async function saveProduct(product) {
+    if (product.orientation !== undefined && !isValidOrientation(product.orientation)) {
+      throw new Error("Orientation must contain four finite quaternion values.");
+    }
     const existing = products.find((item) => item.id === product.id);
     let modelId = product.modelId;
     let thumbnailId = product.thumbnailId;
@@ -117,12 +222,29 @@ export default function App() {
     } else if (product.removeModel) {
       modelId = undefined;
     }
+    let thumbnailIds = [];
+    let newThumbnailIds = [];
     try {
-      if (product.thumbnailFile) {
-        thumbnailId = await saveThumbnailFile(product.thumbnailFile);
-      } else if (product.removeThumbnail) {
-        thumbnailId = undefined;
+      if (product.thumbnailFiles?.length) {
+        newThumbnailIds = await Promise.all(
+          product.thumbnailFiles.map((file) => saveThumbnailFile(file)),
+        );
+        thumbnailIds = newThumbnailIds;
+      } else if (product.thumbnailFile) {
+        newThumbnailIds = [await saveThumbnailFile(product.thumbnailFile)];
+        thumbnailIds = newThumbnailIds;
       }
+      if (!product.removeThumbnail) {
+        const retainedIds = Array.isArray(product.thumbnailIds)
+          ? product.thumbnailIds
+          : product.thumbnailId
+            ? [product.thumbnailId]
+            : [];
+        thumbnailIds = [...retainedIds, ...thumbnailIds];
+      } else {
+        thumbnailIds = [];
+      }
+      thumbnailId = thumbnailIds[0];
     } catch (error) {
       if (product.modelFile) await deleteModelFile(modelId);
       throw error;
@@ -132,19 +254,29 @@ export default function App() {
       modelFile,
       removeModel,
       thumbnailFile,
+      thumbnailFiles,
       removeThumbnail,
       ...productData
     } = product;
     const savedProduct = {
       ...productData,
       modelId,
+      orientation: product.removeModel
+        ? null
+        : product.orientation !== undefined
+          ? normalizeOrientation(product.orientation)
+          : existing?.orientation ?? null,
       modelName: product.removeModel
         ? ""
         : product.modelFile?.name || existing?.modelName || "",
       thumbnailId,
+      thumbnailIds,
       thumbnailName: product.removeThumbnail
         ? ""
-        : product.thumbnailFile?.name || existing?.thumbnailName || "",
+        : product.thumbnailFiles?.[0]?.name || product.thumbnailFile?.name || existing?.thumbnailName || "",
+      thumbnailNames: product.removeThumbnail
+        ? []
+        : product.thumbnailNames || existing?.thumbnailNames || [],
     };
     const updatedProducts = [...products];
     const existingIndex = updatedProducts.findIndex((item) => item.id === savedProduct.id);
@@ -160,7 +292,9 @@ export default function App() {
     );
     if (!saved) {
       if (product.modelFile) await deleteModelFile(modelId);
-      if (product.thumbnailFile) await deleteThumbnailFile(thumbnailId);
+      for (const newThumbnailId of newThumbnailIds) {
+        await deleteThumbnailFile(newThumbnailId);
+      }
       return false;
     }
     if (existing?.modelId && existing.modelId !== modelId) {
@@ -170,11 +304,18 @@ export default function App() {
         notify(`Product saved, but the previous model could not be removed: ${error.message}`, true);
       }
     }
-    if (existing?.thumbnailId && existing.thumbnailId !== thumbnailId) {
-      try {
-        await deleteThumbnailFile(existing.thumbnailId);
-      } catch (error) {
-        notify(`Product saved, but its previous thumbnail could not be removed: ${error.message}`, true);
+    const previousThumbnailIds = existing?.thumbnailIds?.length
+      ? existing.thumbnailIds
+      : existing?.thumbnailId
+        ? [existing.thumbnailId]
+        : [];
+    for (const previousId of previousThumbnailIds) {
+      if (!thumbnailIds.includes(previousId)) {
+        try {
+          await deleteThumbnailFile(previousId);
+        } catch (error) {
+          notify(`Product saved, but a previous thumbnail could not be removed: ${error.message}`, true);
+        }
       }
     }
     return true;
@@ -194,11 +335,18 @@ export default function App() {
         notify(`Product deleted, but its 3D model could not be removed: ${error.message}`, true);
       }
     }
-    if (saved && product.thumbnailId) {
-      try {
-        await deleteThumbnailFile(product.thumbnailId);
-      } catch (error) {
-        notify(`Product deleted, but its thumbnail could not be removed: ${error.message}`, true);
+    if (saved) {
+      const thumbnailIds = product.thumbnailIds?.length
+        ? product.thumbnailIds
+        : product.thumbnailId
+          ? [product.thumbnailId]
+          : [];
+      for (const thumbnailId of thumbnailIds) {
+        try {
+          await deleteThumbnailFile(thumbnailId);
+        } catch (error) {
+          notify(`Product deleted, but a thumbnail could not be removed: ${error.message}`, true);
+        }
       }
     }
   }
@@ -277,6 +425,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           onView={setViewingProduct}
+          onHeroView={viewHeroProduct}
         />
       )}
       {viewingProduct && (
