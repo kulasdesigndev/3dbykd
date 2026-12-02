@@ -162,55 +162,6 @@ export async function mountModelPreview(
     camera.lookAt(cameraTarget);
   };
 
-  const materialState = new Map();
-  const setDisplayMode = (mode) => {
-    if (!model) return;
-    model.traverse((child) => {
-      if (!child.isMesh) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      materials.forEach((material) => {
-        if (!materialState.has(material)) {
-          materialState.set(material, {
-            color: material.color?.clone(),
-            map: material.map,
-            wireframe: material.wireframe,
-            roughness: material.roughness,
-            metalness: material.metalness,
-            emissive: material.emissive?.clone(),
-            vertexColors: material.vertexColors,
-          });
-        }
-        const original = materialState.get(material);
-        if (mode === "material") {
-          if (original.color && material.color) material.color.copy(original.color);
-          if (original.emissive && material.emissive) material.emissive.copy(original.emissive);
-          material.map = original.map;
-          material.wireframe = original.wireframe;
-          material.roughness = original.roughness;
-          material.metalness = original.metalness;
-          material.vertexColors = original.vertexColors;
-        } else if (mode === "clay") {
-          material.color?.set(0xb9c3d1);
-          material.emissive?.set(0x000000);
-          material.map = null;
-          material.wireframe = false;
-          material.roughness = 1;
-          material.metalness = 0;
-          material.vertexColors = false;
-        } else {
-          if (original.color && material.color) material.color.copy(original.color);
-          if (original.emissive && material.emissive) material.emissive.copy(original.emissive);
-          material.map = original.map;
-          material.roughness = original.roughness;
-          material.metalness = original.metalness;
-          material.vertexColors = original.vertexColors;
-          material.wireframe = true;
-        }
-        material.needsUpdate = true;
-      });
-    });
-  };
-
   const getModelInfo = (root) => {
     let triangles = 0;
     const materials = new Set();
@@ -388,6 +339,16 @@ export async function mountModelPreview(
     renderer.dispose();
     container.replaceChildren();
   };
+  cleanup.zoomIn = () => zoomBy(0.8);
+  cleanup.zoomOut = () => zoomBy(1.25);
+  cleanup.resetView = () => {
+    orientationAnimation = null;
+    spinGroup.rotation.set(0, 0, 0);
+    spinVelocity = 0;
+    idleTime = 0;
+    snapping = false;
+    fitCamera();
+  };
   cleanup.setOrientationPreset = (preset) => {
     if (!editable || !model) return;
     orientationAnimation = {
@@ -395,16 +356,6 @@ export async function mountModelPreview(
       target: getPresetQuaternion(preset),
       startTime: window.performance.now(),
     };
-    cleanup.zoomIn = () => zoomBy(0.8);
-    cleanup.zoomOut = () => zoomBy(1.25);
-    cleanup.resetView = () => {
-      spinGroup.rotation.set(0, 0, 0);
-      spinVelocity = 0;
-      idleTime = 0;
-      snapping = false;
-      fitCamera();
-    };
-    cleanup.setDisplayMode = setDisplayMode;
   };
   signal?.addEventListener("abort", cleanup, { once: true });
   resize();

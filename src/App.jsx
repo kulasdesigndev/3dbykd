@@ -167,12 +167,6 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
               >
                 Message to order <span aria-hidden="true">↗</span>
               </button>
-              <a
-                className="button button-outline"
-                href={`mailto:kulasdesign18@gmail.com?subject=${encodeURIComponent(`Project inquiry: ${product.name}`)}`}
-              >
-                Ask about this project <span aria-hidden="true">↗</span>
-              </a>
               <button className="button button-outline" type="button" onClick={onClose}>
                 Back to gallery <span aria-hidden="true">↖</span>
               </button>

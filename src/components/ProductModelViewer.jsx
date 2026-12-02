@@ -29,7 +29,6 @@ export default function ProductModelViewer({
   const [status, setStatus] = useState("Loading 3D model…");
   const [error, setError] = useState("");
   const [previewReady, setPreviewReady] = useState(false);
-  const [displayMode, setDisplayMode] = useState("material");
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
@@ -49,7 +48,6 @@ export default function ProductModelViewer({
     previewControllerRef.current = null;
     setPreviewReady(false);
     setError("");
-    setDisplayMode("material");
     setStatus("Loading 3D model…");
 
     async function loadPreview() {
@@ -131,11 +129,6 @@ export default function ProductModelViewer({
     }
   }
 
-  function chooseDisplayMode(mode) {
-    previewControllerRef.current?.setDisplayMode?.(mode);
-    setDisplayMode(mode);
-  }
-
   return (
     <>
       <div ref={previewRef} className={`model-preview ${className}${isFullscreen ? " is-fullscreen" : ""}`.trim()}>
@@ -149,28 +142,9 @@ export default function ProductModelViewer({
         {error && <span className="model-preview-error" role="alert">{error}</span>}
         {showControls && previewReady && (
           <div className="model-preview-controls" aria-label="3D model controls">
-            <div className="model-display-modes" role="group" aria-label="Model display mode">
-              {[
-                ["material", "Material"],
-                ["clay", "Clay"],
-                ["wireframe", "Wireframe"],
-              ].map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={displayMode === mode}
-                  onClick={() => chooseDisplayMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             <div className="model-camera-controls" role="group" aria-label="Camera controls">
               <button type="button" aria-label="Zoom out" onClick={() => previewControllerRef.current?.zoomOut?.()}>−</button>
-              <button type="button" onClick={() => {
-                previewControllerRef.current?.resetView?.();
-                chooseDisplayMode("material");
-              }}>Reset view</button>
+              <button type="button" onClick={() => previewControllerRef.current?.resetView?.()}>Reset view</button>
               <button type="button" aria-label="Zoom in" onClick={() => previewControllerRef.current?.zoomIn?.()}>+</button>
               <button type="button" aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={toggleFullscreen}>
                 {isFullscreen ? "Exit" : "Fullscreen"}

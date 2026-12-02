@@ -328,7 +328,7 @@ function HeroProjectCard({ product, index, onView }) {
           />
         )}
         <span className="hero-project-category">{product.category}</span>
-        {product.modelId && <span className="hero-project-model">3D</span>}
+        <span className="hero-project-model">3D</span>
       </span>
       <span className="hero-project-info">
         <strong>{product.name}</strong>
@@ -376,18 +376,14 @@ export default function Storefront({
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const galleryProducts = useMemo(
-    () => products
-      .filter((product) => product.featured || product.bestSelling)
-      .sort((first, second) => {
+    () => [...products].sort((first, second) => {
         const firstPriority = Number(first.featured) * 2 + Number(first.bestSelling);
         const secondPriority = Number(second.featured) * 2 + Number(second.bestSelling);
         return secondPriority - firstPriority;
       }),
     [products],
   );
-  const showTemporaryProject = !galleryProducts.some(
-    (product) => product.modelId || product.thumbnailId || product.thumbnailIds?.length,
-  );
+  const showTemporaryProject = galleryProducts.length === 0;
   const visibleGalleryProducts = useMemo(() => {
     if (!galleryProducts.length) return [];
     return Array.from(
@@ -541,7 +537,7 @@ export default function Storefront({
               onPointerLeave={() => setIsCarouselPaused(false)}
             >
               <div className="hero-gallery-heading">
-                <span>FEATURED PROJECTS</span>
+                <span>FEATURED 3D PROJECTS</span>
                 <strong>Made to be part of your everyday.</strong>
               </div>
               <div className="hero-project-grid">
