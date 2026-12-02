@@ -94,6 +94,18 @@ function ProductEditor({
         dimensions,
         price,
         description: String(values.get("description") || "").trim(),
+        projectType: String(values.get("projectType") || "").trim(),
+        software: String(values.get("software") || "").trim(),
+        releaseYear: String(values.get("releaseYear") || "").trim(),
+        designInspiration: String(values.get("designInspiration") || "").trim(),
+        creativeDirection: String(values.get("creativeDirection") || "").trim(),
+        productionProcess: String(values.get("productionProcess") || "").trim(),
+        challenges: String(values.get("challenges") || "").trim(),
+        contribution: String(values.get("contribution") || "").trim(),
+        triangleCount: String(values.get("triangleCount") || "").trim(),
+        textureResolution: String(values.get("textureResolution") || "").trim(),
+        materialCount: String(values.get("materialCount") || "").trim(),
+        fileFormats: String(values.get("fileFormats") || "").trim(),
         visual: product?.visual || "buddy",
         featured: values.has("featured"),
         bestSelling: values.has("bestSelling"),
@@ -272,6 +284,60 @@ function ProductEditor({
             Short description
             <textarea name="description" rows="3" maxLength={180} placeholder="A little something to make every day better." defaultValue={product?.description || ""} />
           </label>
+          <details className="project-metadata-editor field-wide">
+            <summary>Project story and technical details <span>Optional</span></summary>
+            <p>Add only information you can verify. Empty fields stay hidden from the project page.</p>
+            <div className="project-metadata-grid">
+              <label className="field">
+                Project type
+                <input name="projectType" maxLength={60} placeholder="e.g. Character, prop, product" defaultValue={product?.projectType || ""} />
+              </label>
+              <label className="field">
+                Software and tools
+                <input name="software" maxLength={120} placeholder="e.g. Blender, ZBrush" defaultValue={product?.software || ""} />
+              </label>
+              <label className="field">
+                Release year
+                <input name="releaseYear" type="number" min="1900" max={new Date().getFullYear() + 5} placeholder="2026" defaultValue={product?.releaseYear || ""} />
+              </label>
+              <label className="field">
+                File formats
+                <input name="fileFormats" maxLength={100} placeholder="e.g. STL, OBJ, BLEND" defaultValue={product?.fileFormats || ""} />
+              </label>
+              <label className="field">
+                Triangle / polygon count
+                <input name="triangleCount" maxLength={40} placeholder="e.g. 24,500 triangles" defaultValue={product?.triangleCount || ""} />
+              </label>
+              <label className="field">
+                Texture resolution
+                <input name="textureResolution" maxLength={40} placeholder="e.g. 2K" defaultValue={product?.textureResolution || ""} />
+              </label>
+              <label className="field">
+                Number of materials
+                <input name="materialCount" maxLength={30} placeholder="e.g. 4" defaultValue={product?.materialCount || ""} />
+              </label>
+              <label className="field field-wide">
+                Design inspiration
+                <textarea name="designInspiration" rows="2" maxLength={400} placeholder="What inspired this project?" defaultValue={product?.designInspiration || ""} />
+              </label>
+              <label className="field field-wide">
+                Creative direction
+                <textarea name="creativeDirection" rows="2" maxLength={400} placeholder="Describe the visual goals or design choices." defaultValue={product?.creativeDirection || ""} />
+              </label>
+              <label className="field field-wide">
+                Production process
+                <textarea name="productionProcess" rows="2" maxLength={500} placeholder="Outline the modeling, prototyping, or finishing process." defaultValue={product?.productionProcess || ""} />
+              </label>
+              <label className="field field-wide">
+                Challenges and solutions
+                <textarea name="challenges" rows="2" maxLength={400} placeholder="What was challenging, and how was it resolved?" defaultValue={product?.challenges || ""} />
+              </label>
+              <label className="field field-wide">
+                Personal contribution
+                <textarea name="contribution" rows="2" maxLength={300} placeholder="Describe your role in the project." defaultValue={product?.contribution || ""} />
+              </label>
+            </div>
+          </details>
           <div className="model-upload field-wide">
             <div className="model-upload-heading">
               <span className="field">Product images <span className="field-hint">PNG, JPG, WebP, GIF · max 10 MB each</span></span>

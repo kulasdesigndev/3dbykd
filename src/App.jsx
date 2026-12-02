@@ -3,6 +3,7 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 import Modal from "./components/Modal.jsx";
 import ProductArtwork from "./components/ProductArtwork.jsx";
 import ProductModelViewer from "./components/ProductModelViewer.jsx";
+import ProductMessageModal from "./components/ProductMessageModal.jsx";
 import ProductThumbnail from "./components/ProductThumbnail.jsx";
 import Storefront from "./components/Storefront.jsx";
 import {
@@ -19,11 +20,13 @@ import {
   STORAGE_KEY,
 } from "./data/products.js";
 
-function ProductDetails({ product, onClose }) {
+function ProductDetails({ product, onClose, onMessageProduct }) {
   const [selectedViewIndex, setSelectedViewIndex] = useState(0);
+  const [modelInfo, setModelInfo] = useState(null);
   useEffect(() => {
     setSelectedViewIndex(0);
-  }, [product]);
+    setModelInfo(null);
+  }, [product.id]);
   const description =
     typeof product.description === "string" && product.description.trim()
       ? product.description.trim()
@@ -38,75 +41,154 @@ function ProductDetails({ product, onClose }) {
   const imageOffset = product.modelId ? 1 : 0;
   const selectedImageIndex = selectedViewIndex - imageOffset;
   const hasMultipleViews = thumbnailIds.length > 0 && (product.modelId || thumbnailIds.length > 1);
+  const createdYear = product.createdAt && Number.isFinite(Date.parse(product.createdAt))
+    ? String(new Date(product.createdAt).getFullYear())
+    : "";
+  const releaseYear = product.releaseYear || createdYear;
+  const previewFormat = product.modelName?.match(/\.([^.]+)$/)?.[1]?.toUpperCase();
+  const triangleCount = product.triangleCount || (
+    modelInfo?.triangles
+    ? new Intl.NumberFormat().format(modelInfo.triangles)
+    : ""
+  );
+  const materialCount = product.materialCount || (
+    modelInfo?.materials ? String(modelInfo.materials) : ""
+  );
+  const technicalSpecs = [
+    ["Category", product.category],
+    ["Dimensions", product.dimensions],
+    ["Release year", releaseYear],
+    ["Software", product.software],
+    ["Triangles / polygons", triangleCount],
+    ["Texture resolution", product.textureResolution],
+    ["Materials", materialCount],
+    ["File formats", product.fileFormats || previewFormat],
+  ].filter(([, value]) => typeof value === "string" && value.trim());
+  const projectSections = [
+    ["Design inspiration", product.designInspiration],
+    ["Creative direction", product.creativeDirection],
+    ["Production process", product.productionProcess],
+    ["Challenges and solutions", product.challenges],
+    ["Personal contribution", product.contribution],
+  ].filter(([, value]) => typeof value === "string" && value.trim());
 
   return (
-    <Modal className="detail-dialog" labelId="product-details-title" onClose={onClose}>
+    <Modal className="detail-dialog project-detail-dialog" labelId="product-details-title" onClose={onClose}>
       <button className="icon-button detail-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
-      <div className="detail-layout">
-        <div className={`detail-gallery${hasMultipleViews ? " has-views" : ""}`}>
-          <div className="detail-visual-wrap">
-            {product.modelId && selectedViewIndex === 0 ? (
-              <ProductModelViewer
-                modelId={product.modelId}
-                modelName={product.modelName}
-                initialOrientation={product.orientation}
-                className="detail-model-preview"
-              />
-            ) : thumbnailIds.length > 0 ? (
-              <ProductThumbnail
-                thumbnailId={thumbnailIds[Math.max(0, selectedImageIndex)] || thumbnailIds[0]}
-                alt={`${product.name} product photo ${Math.max(1, selectedImageIndex + 1)}`}
-                className="detail-thumbnail"
-              />
-            ) : (
-              <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
-                <ProductArtwork visual={product.visual} />
-              </div>
-            )}
-          </div>
-          {hasMultipleViews && (
-            <div className="detail-image-strip" aria-label="Product views">
-              {product.modelId && (
-                <button
-                  className={`detail-image-option detail-model-option${selectedViewIndex === 0 ? " active" : ""}`}
-                  type="button"
-                  aria-label="View 3D model"
-                  aria-pressed={selectedViewIndex === 0}
-                  onClick={() => setSelectedViewIndex(0)}
-                >
-                  <span aria-hidden="true">↻</span>
-                  <small>3D</small>
-                </button>
-              )}
-              {thumbnailIds.map((thumbnailId, index) => (
-                <button
-                  className={`detail-image-option${selectedViewIndex === index + imageOffset ? " active" : ""}`}
-                  type="button"
-                  key={thumbnailId}
-                  aria-label={`View product image ${index + 1}`}
-                  aria-pressed={selectedViewIndex === index + imageOffset}
-                  onClick={() => setSelectedViewIndex(index + imageOffset)}
-                >
-                  <ProductThumbnail thumbnailId={thumbnailId} alt="" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="detail-copy">
-          <div className="detail-kicker">
-            {product.featured && <span className="detail-pick">✳ STUDIO PICK</span>}
-            <span>{product.category} · 3D PRINTED OBJECT</span>
+      <div className="project-detail-page">
+        <nav className="project-breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" onClick={onClose}>3D Gallery</button>
+          <span aria-hidden="true">/</span>
+          <span>{product.category}</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{product.name}</span>
+        </nav>
+        <header className="project-detail-heading">
+          <div className="project-detail-kicker">
+            {product.featured && <span className="detail-pick">✳ FEATURED PROJECT</span>}
+            <span>{product.projectType || "3D printed object"}</span>
+            {releaseYear && <span>{releaseYear}</span>}
           </div>
           <h2 id="product-details-title">{product.name}</h2>
           {description && <p>{description}</p>}
-          <div className="detail-specs">
-            <div><span>DIMENSIONS</span><strong>{product.dimensions}</strong></div>
-            <div><span>MADE BY</span><strong>KD studio · small batches</strong></div>
-          </div>
-          <strong className="detail-price">{formatPrice(product.price)}</strong>
-          <button className="button button-dark" type="button" onClick={onClose}>Continue shopping <span aria-hidden="true">↗</span></button>
+        </header>
+        <div className="project-detail-main">
+          <section className={`detail-gallery project-detail-gallery${hasMultipleViews ? " has-views" : ""}`} aria-label={`${product.name} project preview`}>
+            <div className="detail-visual-wrap project-detail-visual">
+              {product.modelId && selectedViewIndex === 0 ? (
+                <ProductModelViewer
+                  modelId={product.modelId}
+                  modelName={product.modelName}
+                  initialOrientation={product.orientation}
+                  className="detail-model-preview"
+                  showControls
+                  onModelInfo={setModelInfo}
+                />
+              ) : thumbnailIds.length > 0 ? (
+                <ProductThumbnail
+                  thumbnailId={thumbnailIds[Math.max(0, selectedImageIndex)] || thumbnailIds[0]}
+                  alt={`${product.name} product view ${Math.max(1, selectedImageIndex + 1)}`}
+                  className="detail-thumbnail"
+                />
+              ) : (
+                <div className={`product-visual visual-${product.visual}`} aria-hidden="true">
+                  <ProductArtwork visual={product.visual} />
+                </div>
+              )}
+            </div>
+            {hasMultipleViews && (
+              <div className="detail-image-strip" aria-label="Project preview images">
+                {product.modelId && (
+                  <button
+                    className={`detail-image-option detail-model-option${selectedViewIndex === 0 ? " active" : ""}`}
+                    type="button"
+                    aria-label="View interactive 3D model"
+                    aria-pressed={selectedViewIndex === 0}
+                    onClick={() => setSelectedViewIndex(0)}
+                  >
+                    <span aria-hidden="true">↻</span>
+                    <small>3D</small>
+                  </button>
+                )}
+                {thumbnailIds.map((thumbnailId, index) => (
+                  <button
+                    className={`detail-image-option${selectedViewIndex === index + imageOffset ? " active" : ""}`}
+                    type="button"
+                    key={thumbnailId}
+                    aria-label={`View project image ${index + 1}`}
+                    aria-pressed={selectedViewIndex === index + imageOffset}
+                    onClick={() => setSelectedViewIndex(index + imageOffset)}
+                  >
+                    <ProductThumbnail thumbnailId={thumbnailId} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+          <aside className="project-detail-information">
+            <div className="project-info-heading">
+              <span>PROJECT INFORMATION</span>
+              {product.bestSelling && <span className="product-badge best-selling">BEST SELLER</span>}
+            </div>
+            <dl className="project-spec-list">
+              {technicalSpecs.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="project-contact-actions">
+              <strong className="detail-price">{formatPrice(product.price)}</strong>
+              <button
+                className="button button-dark"
+                type="button"
+                onClick={() => onMessageProduct(product)}
+              >
+                Message to order <span aria-hidden="true">↗</span>
+              </button>
+              <a
+                className="button button-outline"
+                href={`mailto:kulasdesign18@gmail.com?subject=${encodeURIComponent(`Project inquiry: ${product.name}`)}`}
+              >
+                Ask about this project <span aria-hidden="true">↗</span>
+              </a>
+              <button className="button button-outline" type="button" onClick={onClose}>
+                Back to gallery <span aria-hidden="true">↖</span>
+              </button>
+            </div>
+          </aside>
         </div>
+        {projectSections.length > 0 && (
+          <section className="project-story" aria-label="Project process">
+            {projectSections.map(([title, copy]) => (
+              <article key={title}>
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </article>
+            ))}
+          </section>
+        )}
       </div>
     </Modal>
   );
@@ -125,7 +207,11 @@ export default function App() {
   const [products, setProducts] = useState(initialState.products);
   const [categories, setCategories] = useState(initialState.categories);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [viewingProduct, setViewingProduct] = useState(null);
+  const [messagingProduct, setMessagingProduct] = useState(null);
+  const [viewingProduct, setViewingProduct] = useState(() => {
+    const projectId = new URLSearchParams(window.location.search).get("project");
+    return initialState.products.find((product) => product.id === projectId) || null;
+  });
   const [toast, setToast] = useState({ message: "", isError: false });
   const toastTimer = useRef(null);
   const heroProductTimer = useRef(null);
@@ -142,6 +228,39 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    function syncProjectFromLocation() {
+      const projectId = new URLSearchParams(window.location.search).get("project");
+      setViewingProduct(products.find((product) => product.id === projectId) || null);
+    }
+    window.addEventListener("popstate", syncProjectFromLocation);
+    return () => window.removeEventListener("popstate", syncProjectFromLocation);
+  }, [products]);
+
+  function openProduct(product) {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("project") !== product.id) {
+      url.searchParams.set("project", product.id);
+      window.history.pushState(
+        { ...(window.history.state || {}), projectOverlayId: product.id },
+        "",
+        url,
+      );
+    }
+    setViewingProduct(product);
+  }
+
+  function closeProduct() {
+    if (viewingProduct && window.history.state?.projectOverlayId === viewingProduct.id) {
+      window.history.back();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("project");
+    window.history.replaceState(window.history.state, "", url);
+    setViewingProduct(null);
+  }
+
   function notify(message, isError = false) {
     window.clearTimeout(toastTimer.current);
     setToast({ message, isError });
@@ -154,7 +273,7 @@ export default function App() {
   function viewHeroProduct(product) {
     const collection = document.getElementById("collection");
     if (!collection) {
-      setViewingProduct(product);
+      openProduct(product);
       return;
     }
 
@@ -173,7 +292,7 @@ export default function App() {
       if (heroScrollEndHandler.current === openQuickView) {
         heroScrollEndHandler.current = null;
       }
-      setViewingProduct(product);
+      openProduct(product);
     };
 
     collection.scrollIntoView({
@@ -260,6 +379,7 @@ export default function App() {
     } = product;
     const savedProduct = {
       ...productData,
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
       modelId,
       orientation: product.removeModel
         ? null
@@ -424,14 +544,22 @@ export default function App() {
             setIsAdmin(true);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          onView={setViewingProduct}
+          onView={openProduct}
           onHeroView={viewHeroProduct}
+          onMessageProduct={setMessagingProduct}
         />
       )}
       {viewingProduct && (
         <ProductDetails
           product={viewingProduct}
-          onClose={() => setViewingProduct(null)}
+          onClose={closeProduct}
+          onMessageProduct={setMessagingProduct}
+        />
+      )}
+      {messagingProduct && (
+        <ProductMessageModal
+          product={messagingProduct}
+          onClose={() => setMessagingProduct(null)}
         />
       )}
       <Toast message={toast.message} isError={toast.isError} />

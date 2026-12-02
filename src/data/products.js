@@ -1,5 +1,20 @@
 export const STORAGE_KEY = "3d-by-kd-studio-v1";
 
+const OPTIONAL_TEXT_FIELDS = [
+  "projectType",
+  "software",
+  "releaseYear",
+  "designInspiration",
+  "creativeDirection",
+  "productionProcess",
+  "challenges",
+  "contribution",
+  "triangleCount",
+  "textureResolution",
+  "materialCount",
+  "fileFormats",
+];
+
 export function isValidOrientation(orientation) {
   return (
     orientation === null ||
@@ -134,7 +149,11 @@ export function readSavedState() {
               product.thumbnailIds.every((id) => typeof id === "string"))) &&
           (product.thumbnailNames === undefined ||
             (Array.isArray(product.thumbnailNames) &&
-              product.thumbnailNames.every((name) => typeof name === "string"))),
+              product.thumbnailNames.every((name) => typeof name === "string"))) &&
+          OPTIONAL_TEXT_FIELDS.every(
+            (field) => product[field] === undefined || typeof product[field] === "string",
+          ) &&
+          (product.createdAt === undefined || typeof product.createdAt === "string"),
       )
     ) {
       throw new Error("Saved studio data has an unexpected format.");
@@ -180,6 +199,12 @@ export function readSavedState() {
             : typeof product.thumbnailName === "string" && product.thumbnailName
               ? [product.thumbnailName]
               : [],
+          ...Object.fromEntries(
+            OPTIONAL_TEXT_FIELDS.map((field) => [
+              field,
+              typeof product[field] === "string" ? product[field] : "",
+            ]),
+          ),
           orientation: isValidOrientation(product.orientation)
             ? normalizeOrientation(product.orientation)
             : null,

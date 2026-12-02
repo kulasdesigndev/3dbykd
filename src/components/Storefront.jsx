@@ -3,8 +3,31 @@ import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
+import { FACEBOOK_PAGE_URL, MESSENGER_URL } from "../data/contact.js";
 import logo from "../assets/kulas-design-logo.png";
 import verticalLogo from "../assets/kulas-design-logo-vertical.png";
+
+function getProjectTimestamp(product) {
+  const createdAt = Date.parse(product.createdAt || "");
+  if (Number.isFinite(createdAt)) return createdAt;
+  const releaseYear = Number(product.releaseYear);
+  if (Number.isInteger(releaseYear) && releaseYear >= 1900) {
+    return Date.UTC(releaseYear, 0, 1);
+  }
+  return null;
+}
+
+function getProjectYear(product) {
+  if (product.releaseYear) return product.releaseYear;
+  const createdAt = Date.parse(product.createdAt || "");
+  return Number.isFinite(createdAt) ? String(new Date(createdAt).getFullYear()) : "";
+}
+
+function getSoftwareNames(product) {
+  return typeof product.software === "string"
+    ? product.software.split(/[,;]+/).map((name) => name.trim()).filter(Boolean)
+    : [];
+}
 
 function Brand({ admin = false, footer = false, onAdmin }) {
   return (
@@ -71,6 +94,7 @@ function StudioContact() {
           </h2>
           <p className="studio-contact-description">
             Press checks, colour matching and installation scheduling all happen in one conversation. Walk in or send a file — either way you talk to the person who runs the press.
+            For 3D project enquiries, include the model or product name in your message.
           </p>
           <div className="studio-contact-actions">
             <a className="studio-contact-button studio-contact-button-primary" href="mailto:kulasdesign18@gmail.com">
@@ -115,6 +139,7 @@ function StudioContact() {
               <h3>FILES &amp; ENQUIRIES</h3>
               <p>Artwork to kulasdesign18@gmail.com</p>
               <p className="studio-contact-note">PDF, AI or 300dpi TIFF.</p>
+              <p className="studio-contact-note">For 3D project enquiries, mention the project name.</p>
             </div>
           </article>
         </div>
@@ -123,35 +148,45 @@ function StudioContact() {
   );
 }
 
-function ProductCard({ product, onView }) {
+function ProductCard({ product, onView, onMessageProduct }) {
   const [isPreviewActive, setIsPreviewActive] = useState(false);
   const [isModelReady, setIsModelReady] = useState(false);
   const hasModel = Boolean(product.modelId);
-  const showModel = hasModel && (!product.thumbnailId || isPreviewActive);
+  const showModel = hasModel && isPreviewActive;
+  const projectYear = getProjectYear(product);
+  const firstThumbnailId = product.thumbnailId || product.thumbnailIds?.[0];
+  const alternateThumbnailId = product.thumbnailIds?.[1];
 
   return (
     <article className="product-card">
       <div
-        className={`product-visual visual-${product.visual}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}`}
+        className={`product-visual visual-${product.visual}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}${alternateThumbnailId && !hasModel ? " has-alternate-image" : ""}`}
         aria-hidden={product.modelId ? undefined : true}
         onPointerEnter={() => {
-          if (hasModel && product.thumbnailId && !isPreviewActive) {
+          if (hasModel && !isPreviewActive) {
             setIsPreviewActive(true);
             setIsModelReady(false);
           }
         }}
         onPointerLeave={() => {
-          if (hasModel && product.thumbnailId) {
+          if (hasModel) {
             setIsPreviewActive(false);
             setIsModelReady(false);
           }
         }}
       >
-        {product.thumbnailId && (
+        {firstThumbnailId && (
           <ProductThumbnail
-            thumbnailId={product.thumbnailId}
+            thumbnailId={firstThumbnailId}
             alt=""
             className="product-card-thumbnail"
+          />
+        )}
+        {alternateThumbnailId && !hasModel && (
+          <ProductThumbnail
+            thumbnailId={alternateThumbnailId}
+            alt=""
+            className="product-card-alternate-thumbnail"
           />
         )}
         {showModel ? (
@@ -162,7 +197,12 @@ function ProductCard({ product, onView }) {
             className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
             onReady={setIsModelReady}
           />
-        ) : !product.thumbnailId && !hasModel ? (
+        ) : !firstThumbnailId && hasModel ? (
+          <div className="product-model-placeholder" aria-hidden="true">
+            <span>↻</span>
+            <small>Hover to inspect the 3D model</small>
+          </div>
+        ) : !firstThumbnailId ? (
           <ProductArtwork visual={product.visual} />
         ) : null}
         <div className="product-badges">
@@ -176,16 +216,33 @@ function ProductCard({ product, onView }) {
           aria-label={`View ${product.name}`}
           onClick={() => onView(product)}
         >
-          <span>Quick view</span><b aria-hidden="true">↗</b>
+          <span>View project</span><b aria-hidden="true">↗</b>
         </button>
       </div>
       <div className="product-info">
         <div>
           <p className="product-category">{product.category}</p>
           <h3>{product.name}</h3>
+          {product.description && <p className="product-card-description">{product.description}</p>}
           <p className="product-dimensions">{product.dimensions}</p>
+          {(product.software || projectYear || product.projectType) && (
+            <div className="product-card-meta">
+              {product.projectType && <span>{product.projectType}</span>}
+              {product.software && <span>{product.software}</span>}
+              {projectYear && <span>{projectYear}</span>}
+            </div>
+          )}
         </div>
-        <span className="product-price">{formatPrice(product.price)}</span>
+        <div className="product-card-actions">
+          <span className="product-price">{formatPrice(product.price)}</span>
+          <button
+            className="product-message-button"
+            type="button"
+            onClick={() => onMessageProduct(product)}
+          >
+            DM to order <span aria-hidden="true">↗</span>
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -281,8 +338,40 @@ function HeroProjectCard({ product, index, onView }) {
   );
 }
 
-export default function Storefront({ products, categories, onAdmin, onView, onHeroView = onView }) {
+function TemporaryProjectCard({ onAdmin }) {
+  return (
+    <button
+      className="hero-project-card featured-project-placeholder"
+      type="button"
+      aria-label="Open Studio Admin to add a real model and previews for Temporary Project"
+      onClick={onAdmin}
+    >
+      <span className="hero-project-visual glow-3 featured-project-placeholder-visual">
+        <span className="featured-project-placeholder-label">ASSET PREVIEW PENDING</span>
+        <span className="featured-project-placeholder-mark" aria-hidden="true">3D</span>
+        <span className="featured-project-placeholder-hint">Add a model and preview images in Studio Admin</span>
+      </span>
+      <span className="hero-project-info">
+        <strong>Temporary Project</strong>
+        <span>Coming soon <b aria-hidden="true">↗</b></span>
+      </span>
+    </button>
+  );
+}
+
+export default function Storefront({
+  products,
+  categories,
+  onAdmin,
+  onView,
+  onHeroView = onView,
+  onMessageProduct,
+}) {
   const [activeCategory, setActiveCategory] = useState("All");
+  const [activeSoftware, setActiveSoftware] = useState("All");
+  const [activeProjectType, setActiveProjectType] = useState("All");
+  const [sortMode, setSortMode] = useState("featured");
+  const [viewMode, setViewMode] = useState("grid");
   const [search, setSearch] = useState("");
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
@@ -296,6 +385,9 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
       }),
     [products],
   );
+  const showTemporaryProject = !galleryProducts.some(
+    (product) => product.modelId || product.thumbnailId || product.thumbnailIds?.length,
+  );
   const visibleGalleryProducts = useMemo(() => {
     if (!galleryProducts.length) return [];
     return Array.from(
@@ -303,6 +395,22 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
       (_, offset) => galleryProducts[(activeSlideIndex + offset) % galleryProducts.length],
     );
   }, [galleryProducts, activeSlideIndex]);
+  const softwareOptions = useMemo(
+    () => [...new Set(products.flatMap(getSoftwareNames))].sort((a, b) => a.localeCompare(b)),
+    [products],
+  );
+  const projectTypeOptions = useMemo(
+    () => [...new Set(products.map((product) => product.projectType?.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b)),
+    [products],
+  );
+  const recentProducts = useMemo(
+    () => products
+      .filter((product) => Number.isFinite(Date.parse(product.createdAt || "")))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 3),
+    [products],
+  );
   useEffect(() => {
     setActiveSlideIndex((index) => index % Math.max(galleryProducts.length, 1));
   }, [galleryProducts.length]);
@@ -325,16 +433,28 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
 
   const filteredProducts = useMemo(() => {
     const queryTerms = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-    return products.filter((product) => {
+    const matches = products.filter((product) => {
       const matchesCategory =
         activeCategory === "All" || product.category === activeCategory;
+      const matchesSoftware =
+        activeSoftware === "All" ||
+        getSoftwareNames(product).some((name) => name.toLocaleLowerCase() === activeSoftware.toLocaleLowerCase());
+      const matchesProjectType =
+        activeProjectType === "All" || product.projectType === activeProjectType;
       const searchable = [
         product.name,
         product.category,
+        product.projectType,
+        product.software,
+        product.releaseYear,
         product.description,
         product.dimensions,
         product.modelName,
         product.modelId,
+        product.designInspiration,
+        product.creativeDirection,
+        product.productionProcess,
+        product.fileFormats,
         product.visual,
         formatPrice(product.price),
         product.price,
@@ -342,21 +462,42 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
         product.bestSelling ? "best seller top pick" : "",
         "3d printed 3d printing 3d model product",
       ].filter(Boolean).join(" ").toLocaleLowerCase();
-      return matchesCategory && queryTerms.every((term) => searchable.includes(term));
+      return matchesCategory &&
+        matchesSoftware &&
+        matchesProjectType &&
+        queryTerms.every((term) => searchable.includes(term));
     });
-  }, [products, activeCategory, search]);
+    return matches.sort((first, second) => {
+      if (sortMode === "alphabetical") return first.name.localeCompare(second.name);
+      if (sortMode === "newest" || sortMode === "oldest") {
+        const firstTimestamp = getProjectTimestamp(first);
+        const secondTimestamp = getProjectTimestamp(second);
+        if (firstTimestamp === null && secondTimestamp === null) return 0;
+        if (firstTimestamp === null) return 1;
+        if (secondTimestamp === null) return -1;
+        return sortMode === "newest"
+          ? secondTimestamp - firstTimestamp
+          : firstTimestamp - secondTimestamp;
+      }
+      const firstPriority = Number(first.featured) * 2 + Number(first.bestSelling);
+      const secondPriority = Number(second.featured) * 2 + Number(second.bestSelling);
+      return secondPriority - firstPriority;
+    });
+  }, [products, activeCategory, activeSoftware, activeProjectType, search, sortMode]);
 
   return (
     <div className="storefront">
       <header className="site-header">
         <Brand onAdmin={onAdmin} />
         <nav className="main-nav" aria-label="Main navigation">
-          <a href="#collection">Collection</a>
+          <a href="#collection">3D Gallery</a>
           <a href="#about">Studio</a>
         </nav>
-        <a className="button button-dark header-admin" href="#about">
-          Message Us <span aria-hidden="true">↘</span>
-        </a>
+        <div className="header-actions">
+          <a className="button button-dark header-admin" href={MESSENGER_URL} target="_blank" rel="noreferrer">
+            DM to order <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </header>
 
       <main>
@@ -400,6 +541,7 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
               onPointerLeave={() => setIsCarouselPaused(false)}
             >
               <div className="hero-gallery-heading">
+                <span>FEATURED PROJECTS</span>
                 <strong>Made to be part of your everyday.</strong>
               </div>
               <div className="hero-project-grid">
@@ -411,12 +553,8 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
                     onView={onHeroView}
                   />
                 ))}
-                {!galleryProducts.length && (
-                  <button className="hero-gallery-empty" type="button" onClick={onAdmin}>
-                    <span>✳</span>
-                    <strong>Choose your hero products.</strong>
-                    <span>Mark products featured or best-selling in the studio admin ↗</span>
-                  </button>
+                {showTemporaryProject && (
+                  <TemporaryProjectCard onAdmin={onAdmin} />
                 )}
               </div>
               {galleryProducts.length > 1 && (
@@ -456,6 +594,28 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
           </div>
         </section>
 
+        {recentProducts.length > 0 && (
+          <section className="recent-projects section-wrap" aria-labelledby="recent-projects-title">
+            <div className="recent-projects-heading">
+              <div>
+                <div className="eyebrow library-eyebrow">RECENTLY ADDED</div>
+                <h2 id="recent-projects-title">Fresh from the studio.</h2>
+              </div>
+              <a href="#collection">Explore all projects <span aria-hidden="true">↘</span></a>
+            </div>
+            <div className="product-grid">
+              {recentProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onView={onView}
+                  onMessageProduct={onMessageProduct}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="collection section-wrap" id="collection" aria-labelledby="collection-title">
           <div className="section-heading">
             <div>
@@ -492,13 +652,54 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
               {search && <button className="search-clear" type="button" onClick={() => setSearch("")} aria-label="Clear search">×</button>}
             </label>
           </div>
-          <div className="product-grid" aria-live="polite">
+          <div className="collection-controls">
+            {softwareOptions.length > 0 && (
+              <label className="collection-select">
+                Software
+                <select value={activeSoftware} onChange={(event) => setActiveSoftware(event.target.value)}>
+                  <option value="All">All software</option>
+                  {softwareOptions.map((software) => <option key={software} value={software}>{software}</option>)}
+                </select>
+              </label>
+            )}
+            {projectTypeOptions.length > 0 && (
+              <label className="collection-select">
+                Project type
+                <select value={activeProjectType} onChange={(event) => setActiveProjectType(event.target.value)}>
+                  <option value="All">All project types</option>
+                  {projectTypeOptions.map((type) => <option key={type} value={type}>{type}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="collection-select">
+              Sort by
+              <select value={sortMode} onChange={(event) => setSortMode(event.target.value)}>
+                <option value="featured">Featured</option>
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+                <option value="alphabetical">Alphabetical</option>
+              </select>
+            </label>
+            <div className="gallery-view-toggle" role="group" aria-label="Gallery layout">
+              <button type="button" aria-label="Comfortable grid" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}>▦</button>
+              <button type="button" aria-label="Compact grid" aria-pressed={viewMode === "compact"} onClick={() => setViewMode("compact")}>▤</button>
+            </div>
+            <span className="collection-result-count" aria-live="polite">
+              {filteredProducts.length} {filteredProducts.length === 1 ? "project" : "projects"}
+            </span>
+          </div>
+          <div className={`product-grid${viewMode === "compact" ? " compact" : ""}`} aria-live="polite">
             {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} onView={onView} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                onView={onView}
+                onMessageProduct={onMessageProduct}
+              />
             ))}
           </div>
           {filteredProducts.length === 0 && (
-            <div className="empty-state"><span>✳</span><h3>No objects found — yet.</h3><p>Try a different search or category.</p></div>
+            <div className="empty-state"><span>✳</span><h3>No projects found.</h3><p>Try changing your search or filters.</p><button className="button button-outline" type="button" onClick={() => { setSearch(""); setActiveCategory("All"); setActiveSoftware("All"); setActiveProjectType("All"); }}>Clear filters</button></div>
           )}
         </section>
 
@@ -511,6 +712,11 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
             <p>
               We believe the things you use every day can make you smile. Each piece begins with a simple idea, gets a little 3D-printed magic, and leaves our studio ready for its next chapter.
             </p>
+             <div className="about-studio-specialties" aria-label="Studio specialties">
+               <span>3D product design</span>
+               <span>Functional objects</span>
+               <span>Small-batch fabrication</span>
+             </div>
           </div>
         </section>
 
@@ -526,13 +732,15 @@ export default function Storefront({ products, categories, onAdmin, onView, onHe
             <a href="#collection">Capabilities</a>
             <a href="#about">Process</a>
             <a href="#about">Studio</a>
-            <span>Facebook</span>
-            <span>Messenger</span>
-            <span>WhatsApp</span>
+            <a href="mailto:kulasdesign18@gmail.com">Email</a>
+            <a href="tel:+639178092972">Call</a>
+            <a href="https://wa.me/639178092972" target="_blank" rel="noreferrer">WhatsApp</a>
+            <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noreferrer">Facebook</a>
+            <a href={MESSENGER_URL} target="_blank" rel="noreferrer">Messenger</a>
           </nav>
           <div className="footer-meta">
             <span>© 2026 Kulas Design Inc. All rights reserved.</span>
-            <span>Catalogue managed in Sanity Studio</span>
+            <span>Send a DM for product availability and ordering</span>
           </div>
         </div>
       </footer>

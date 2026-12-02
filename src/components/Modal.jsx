@@ -9,6 +9,7 @@ export default function Modal({
   closeOnCancel = true,
 }) {
   const dialogRef = useRef(null);
+  const closeRequestedRef = useRef(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -25,8 +26,20 @@ export default function Modal({
       className={`dialog ${className}`}
       aria-labelledby={labelId}
       onCancel={(event) => {
-        if (closeOnCancel) onClose();
-        else event.preventDefault();
+        event.preventDefault();
+        if (closeOnCancel && !closeRequestedRef.current) {
+          closeRequestedRef.current = true;
+          onClose();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !closeOnCancel) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!closeRequestedRef.current) {
+          closeRequestedRef.current = true;
+          onClose();
+        }
       }}
       onClick={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();

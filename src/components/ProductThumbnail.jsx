@@ -46,6 +46,8 @@ export default function ProductThumbnail({
       className={`product-thumbnail-image ${className}`.trim()}
       src={source}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       onError={() => {
         setSource("");
         setError("Could not display this product thumbnail. Upload it again.");

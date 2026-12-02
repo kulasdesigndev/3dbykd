@@ -81,10 +81,12 @@ export async function mountModelPreview(
     editable = false,
     initialOrientation = null,
     onOrientationChange,
+    onModelInfo,
   } = options;
   const scene = new Scene();
   const spinGroup = new Group();
   const orientGroup = new Group();
+  const cameraTarget = new Vector3();
   scene.add(spinGroup);
   spinGroup.add(orientGroup);
 
@@ -116,6 +118,7 @@ export async function mountModelPreview(
   let idleTime = 0;
   let snapping = false;
   let pointerId = null;
+  let pointerAction = "rotate";
   let lastPointerX = 0;
   let lastPointerY = 0;
   let lastPointerMoveTime = 0;
@@ -140,9 +143,89 @@ export async function mountModelPreview(
     );
     const limitingHalfFov = Math.min(verticalHalfFov, horizontalHalfFov);
     const distance = (modelRadius / Math.sin(limitingHalfFov)) * 1.15;
-    camera.position.set(distance / Math.SQRT2, 0, distance / Math.SQRT2);
-    camera.lookAt(0, 0, 0);
+    cameraTarget.set(0, 0, 0);
+    camera.position.set(distance / Math.SQRT2, 0, distance / Math.SQRT2).add(cameraTarget);
+    camera.lookAt(cameraTarget);
     camera.updateMatrixWorld(true);
+  };
+
+  const zoomBy = (factor) => {
+    if (!modelRadius) return;
+    const offset = camera.position.clone().sub(cameraTarget);
+    const distance = offset.length();
+    const nextDistance = Math.min(
+      modelRadius * 10,
+      Math.max(modelRadius * 1.08, distance * factor),
+    );
+    offset.setLength(nextDistance);
+    camera.position.copy(cameraTarget).add(offset);
+    camera.lookAt(cameraTarget);
+  };
+
+  const materialState = new Map();
+  const setDisplayMode = (mode) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (!child.isMesh) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((material) => {
+        if (!materialState.has(material)) {
+          materialState.set(material, {
+            color: material.color?.clone(),
+            map: material.map,
+            wireframe: material.wireframe,
+            roughness: material.roughness,
+            metalness: material.metalness,
+            emissive: material.emissive?.clone(),
+            vertexColors: material.vertexColors,
+          });
+        }
+        const original = materialState.get(material);
+        if (mode === "material") {
+          if (original.color && material.color) material.color.copy(original.color);
+          if (original.emissive && material.emissive) material.emissive.copy(original.emissive);
+          material.map = original.map;
+          material.wireframe = original.wireframe;
+          material.roughness = original.roughness;
+          material.metalness = original.metalness;
+          material.vertexColors = original.vertexColors;
+        } else if (mode === "clay") {
+          material.color?.set(0xb9c3d1);
+          material.emissive?.set(0x000000);
+          material.map = null;
+          material.wireframe = false;
+          material.roughness = 1;
+          material.metalness = 0;
+          material.vertexColors = false;
+        } else {
+          if (original.color && material.color) material.color.copy(original.color);
+          if (original.emissive && material.emissive) material.emissive.copy(original.emissive);
+          material.map = original.map;
+          material.roughness = original.roughness;
+          material.metalness = original.metalness;
+          material.vertexColors = original.vertexColors;
+          material.wireframe = true;
+        }
+        material.needsUpdate = true;
+      });
+    });
+  };
+
+  const getModelInfo = (root) => {
+    let triangles = 0;
+    const materials = new Set();
+    root.traverse((child) => {
+      if (!child.isMesh) return;
+      const geometry = child.geometry;
+      const positionCount = geometry?.attributes?.position?.count || 0;
+      const indexCount = geometry?.index?.count || positionCount;
+      triangles += Math.floor(indexCount / 3);
+      (Array.isArray(child.material) ? child.material : [child.material])
+        .forEach((material) => {
+          if (material) materials.add(material);
+        });
+    });
+    return { triangles, materials: materials.size };
   };
 
   const resize = () => {
@@ -155,12 +238,17 @@ export async function mountModelPreview(
   };
 
   const onPointerDown = (event) => {
-    if (!model || (event.button !== 0 && event.pointerType !== "touch")) return;
+    if (!model) return;
+    if (editable && event.button !== 0 && event.pointerType !== "touch") return;
+    if (!editable && event.button !== 0 && event.button !== 1 && event.button !== 2 && event.pointerType !== "touch") return;
     if (editable) orientationAnimation = null;
     else {
       idleTime = 0;
       snapping = false;
     }
+    pointerAction = !editable && (event.button === 1 || event.button === 2 || event.shiftKey)
+      ? "pan"
+      : "rotate";
     pointerId = event.pointerId;
     isDragging = true;
     lastPointerX = event.clientX;
@@ -199,6 +287,16 @@ export async function mountModelPreview(
         .premultiply(verticalRotation)
         .normalize();
       recenterOrientedModel();
+    } else if (pointerAction === "pan") {
+      camera.updateMatrixWorld(true);
+      const cameraRight = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      const cameraUp = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      const panScale = camera.position.distanceTo(cameraTarget) / Math.max(container.clientHeight, 1);
+      const panX = -deltaX * panScale;
+      const panY = deltaY * panScale;
+      cameraTarget.addScaledVector(cameraRight, panX).addScaledVector(cameraUp, panY);
+      camera.position.addScaledVector(cameraRight, panX).addScaledVector(cameraUp, panY);
+      camera.lookAt(cameraTarget);
     } else {
       const rotation = deltaX * ROTATION_SPEED;
       spinGroup.rotation.y += rotation;
@@ -239,12 +337,22 @@ export async function mountModelPreview(
     }
     finishPointer(event, false);
   };
+  const onWheel = (event) => {
+    if (!model || editable) return;
+    event.preventDefault();
+    zoomBy(Math.exp(event.deltaY * 0.001));
+  };
+  const onContextMenu = (event) => event.preventDefault();
 
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerup", onPointerUp);
   renderer.domElement.addEventListener("pointercancel", onPointerUp);
   renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+  if (!editable) {
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+    renderer.domElement.addEventListener("contextmenu", onContextMenu);
+  }
   if (!editable) {
     renderer.domElement.addEventListener(
       "lostpointercapture",
@@ -268,6 +376,8 @@ export async function mountModelPreview(
     renderer.domElement.removeEventListener("pointercancel", onPointerUp);
     renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
     if (!editable) {
+      renderer.domElement.removeEventListener("wheel", onWheel);
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       renderer.domElement.removeEventListener(
         "lostpointercapture",
         onLostPointerCapture,
@@ -285,6 +395,16 @@ export async function mountModelPreview(
       target: getPresetQuaternion(preset),
       startTime: window.performance.now(),
     };
+    cleanup.zoomIn = () => zoomBy(0.8);
+    cleanup.zoomOut = () => zoomBy(1.25);
+    cleanup.resetView = () => {
+      spinGroup.rotation.set(0, 0, 0);
+      spinVelocity = 0;
+      idleTime = 0;
+      snapping = false;
+      fitCamera();
+    };
+    cleanup.setDisplayMode = setDisplayMode;
   };
   signal?.addEventListener("abort", cleanup, { once: true });
   resize();
@@ -405,8 +525,9 @@ export async function mountModelPreview(
     onStatus(
       editable
         ? "Drag to set the starting view · Save to keep your changes"
-        : "Drag to spin",
+        : "Drag to orbit · scroll to zoom · right-drag to pan",
     );
+    onModelInfo?.(getModelInfo(model));
 
     return cleanup;
   } catch (error) {
