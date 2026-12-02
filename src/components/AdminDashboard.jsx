@@ -4,7 +4,7 @@ import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
-import logo from "../assets/kd-logo.png";
+import logo from "../assets/kulas-design-logo.png";
 
 const MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024;
 const SUPPORTED_MODEL_EXTENSIONS = /\.(stl|3mf)$/i;

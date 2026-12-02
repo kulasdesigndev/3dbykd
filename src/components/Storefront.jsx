@@ -3,7 +3,8 @@ import ProductArtwork from "./ProductArtwork.jsx";
 import ProductModelViewer from "./ProductModelViewer.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
-import logo from "../assets/kd-logo.png";
+import logo from "../assets/kulas-design-logo.png";
+import verticalLogo from "../assets/kulas-design-logo-vertical.png";
 
 function Brand({ admin = false, footer = false, onAdmin }) {
   return (
@@ -17,7 +18,12 @@ function Brand({ admin = false, footer = false, onAdmin }) {
         onAdmin();
       } : undefined}
     >
-      {footer ? <span className="footer-brand-mark" aria-hidden="true">KD</span> : <img src={logo} alt="" className="brand-mark" />}
+      <img
+        src={footer ? verticalLogo : logo}
+        alt=""
+        aria-hidden="true"
+        className={footer ? "footer-brand-mark" : "brand-mark"}
+      />
       <span className="brand-copy">
         <strong>{footer ? "Kulas Design Inc." : <>3D <span>by KD</span></>}</strong>
         <small>{footer ? "Print, apparel & 3D fabrication" : admin ? "STUDIO ADMIN" : "KULAS DESIGN"}</small>
