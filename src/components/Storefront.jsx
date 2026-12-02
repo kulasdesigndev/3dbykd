@@ -158,7 +158,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
   const alternateThumbnailId = product.thumbnailIds?.[1];
 
   return (
-    <article className="product-card">
+    <article className="product-card" data-scroll-reveal>
       <div
         className={`product-visual visual-${product.visual}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}${alternateThumbnailId && !hasModel ? " has-alternate-image" : ""}`}
         aria-hidden={product.modelId ? undefined : true}
@@ -367,6 +367,7 @@ export default function Storefront({
   onHeroView = onView,
   onMessageProduct,
 }) {
+  const storefrontRef = useRef(null);
   const [activeCategory, setActiveCategory] = useState("All");
   const [activeSoftware, setActiveSoftware] = useState("All");
   const [activeProjectType, setActiveProjectType] = useState("All");
@@ -481,8 +482,35 @@ export default function Storefront({
     });
   }, [products, activeCategory, activeSoftware, activeProjectType, search, sortMode]);
 
+  useEffect(() => {
+    const root = storefrontRef.current;
+    if (!root || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+
+    const targets = root.querySelectorAll("[data-scroll-reveal]:not(.is-visible)");
+    if (!targets.length) return undefined;
+    if (typeof IntersectionObserver !== "function") {
+      targets.forEach((target) => target.classList.add("is-visible"));
+      return undefined;
+    }
+
+    root.classList.add("motion-ready");
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.14, rootMargin: "0px 0px -28px 0px" });
+
+    targets.forEach((target) => observer.observe(target));
+    return () => observer.disconnect();
+  }, [filteredProducts, recentProducts]);
+
   return (
-    <div className="storefront">
+    <div className="storefront" ref={storefrontRef}>
       <header className="site-header">
         <Brand onAdmin={onAdmin} />
         <nav className="main-nav" aria-label="Main navigation">
@@ -499,7 +527,7 @@ export default function Storefront({
       <main>
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-inner">
-            <div className="hero-copy">
+            <div className="hero-copy" data-scroll-reveal>
               <div className="eyebrow"><span className="status-dot" /> SMALL-BATCH 3D PRINT STUDIO</div>
               <h1 id="hero-title">Objects with<br /><span>extra character.</span></h1>
               <p>Distinctive everyday pieces, designed by KD and made layer by layer. Find something useful, playful, and unmistakably yours.</p>
@@ -530,6 +558,8 @@ export default function Storefront({
             </div>
             <div
               className="hero-gallery"
+              data-scroll-reveal
+              data-scroll-delay="1"
               role="region"
               aria-roledescription="carousel"
               aria-label="Selected studio objects"
@@ -577,7 +607,7 @@ export default function Storefront({
         </section>
 
         <section className="shop-highlights" aria-label="What makes these objects special">
-          <div className="shop-highlights-inner">
+          <div className="shop-highlights-inner" data-scroll-reveal>
             <div className="shop-highlight">
               <div><strong>Original designs</strong><small>Created in the KD studio</small></div>
             </div>
@@ -591,7 +621,7 @@ export default function Storefront({
         </section>
 
         {recentProducts.length > 0 && (
-          <section className="recent-projects section-wrap" aria-labelledby="recent-projects-title">
+          <section className="recent-projects section-wrap" aria-labelledby="recent-projects-title" data-scroll-reveal>
             <div className="recent-projects-heading">
               <div>
                 <div className="eyebrow library-eyebrow">RECENTLY ADDED</div>
@@ -613,14 +643,14 @@ export default function Storefront({
         )}
 
         <section className="collection section-wrap" id="collection" aria-labelledby="collection-title">
-          <div className="section-heading">
+          <div className="section-heading" data-scroll-reveal>
             <div>
               <div className="eyebrow library-eyebrow"><span className="library-spark">✳</span> THE OBJECT SHOP</div>
               <h2 id="collection-title">Find your next<br /><span>favorite object.</span></h2>
             </div>
             <p>Explore small-batch 3D printed pieces for your desk, home, and everyday routines. Pick the one that feels like yours.</p>
           </div>
-          <div className="collection-toolbar">
+          <div className="collection-toolbar" data-scroll-reveal>
             <div className="category-list" aria-label="Filter products by category">
               {["All", ...categories].map((category) => (
                 <button
@@ -648,7 +678,7 @@ export default function Storefront({
               {search && <button className="search-clear" type="button" onClick={() => setSearch("")} aria-label="Clear search">×</button>}
             </label>
           </div>
-          <div className="collection-controls">
+          <div className="collection-controls" data-scroll-reveal>
             {softwareOptions.length > 0 && (
               <label className="collection-select">
                 Software
@@ -695,12 +725,12 @@ export default function Storefront({
             ))}
           </div>
           {filteredProducts.length === 0 && (
-            <div className="empty-state"><span>✳</span><h3>No projects found.</h3><p>Try changing your search or filters.</p><button className="button button-outline" type="button" onClick={() => { setSearch(""); setActiveCategory("All"); setActiveSoftware("All"); setActiveProjectType("All"); }}>Clear filters</button></div>
+            <div className="empty-state" data-scroll-reveal><span>✳</span><h3>No projects found.</h3><p>Try changing your search or filters.</p><button className="button button-outline" type="button" onClick={() => { setSearch(""); setActiveCategory("All"); setActiveSoftware("All"); setActiveProjectType("All"); }}>Clear filters</button></div>
           )}
         </section>
 
         <section className="about-studio" aria-labelledby="about-studio-title">
-          <div className="about-studio-inner">
+          <div className="about-studio-inner" data-scroll-reveal>
             <div className="about-studio-copy">
               <div className="about-studio-eyebrow">ABOUT US</div>
               <h2 id="about-studio-title">Designed with care.<br /><span>Printed just for you.</span></h2>
@@ -721,7 +751,7 @@ export default function Storefront({
       </main>
 
       <footer className="site-footer">
-        <div className="site-footer-inner">
+        <div className="site-footer-inner" data-scroll-reveal>
           <Brand footer />
           <nav className="footer-nav" aria-label="Footer navigation">
             <a href="#collection">Work</a>
