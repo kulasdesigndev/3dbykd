@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import AdminDashboard from "./components/AdminDashboard.jsx";
+import LavaLampBackground from "./components/LavaLampBackground.jsx";
 import Modal from "./components/Modal.jsx";
 import ProductArtwork from "./components/ProductArtwork.jsx";
 import ProductModelViewer from "./components/ProductModelViewer.jsx";
@@ -518,6 +519,7 @@ export default function App() {
 
   return (
     <>
+      <LavaLampBackground />
       {isAdmin ? (
         <AdminDashboard
           products={products}

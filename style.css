@@ -798,6 +798,78 @@ td { border-top-color: rgba(1, 126, 185, .16); color: #b1bfd9; }
 .row-action:hover { color: #fff; background: rgba(1, 126, 185, .18); }
 .row-action.delete:hover { color: #ff7b69; background: rgba(204, 33, 13, .2); }
 .admin-empty h3 { color: #e3ecff; }
+
+.lava-lamp-background {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background: #070d27;
+}
+.lava-lamp-orb {
+  position: absolute;
+  width: 58vw;
+  height: 58vw;
+  max-width: 880px;
+  max-height: 880px;
+  border-radius: 50%;
+  filter: blur(100px);
+  opacity: .58;
+  will-change: transform;
+}
+.lava-lamp-orb-blue {
+  top: -34%;
+  left: -20%;
+  background: radial-gradient(circle, rgba(1, 126, 185, .9) 0%, rgba(19, 62, 148, .56) 42%, transparent 72%);
+  animation: lava-lamp-drift-blue 46s ease-in-out infinite alternate;
+}
+.lava-lamp-orb-purple {
+  top: 17%;
+  right: -24%;
+  background: radial-gradient(circle, rgba(100, 54, 190, .8) 0%, rgba(73, 46, 156, .5) 45%, transparent 72%);
+  animation: lava-lamp-drift-purple 53s ease-in-out infinite alternate;
+}
+.lava-lamp-orb-pink {
+  bottom: -48%;
+  left: 18%;
+  background: radial-gradient(circle, rgba(245, 1, 113, .58) 0%, rgba(136, 28, 128, .4) 45%, transparent 72%);
+  animation: lava-lamp-drift-pink 49s ease-in-out infinite alternate;
+}
+.lava-lamp-orb-cyan {
+  right: 12%;
+  bottom: -42%;
+  background: radial-gradient(circle, rgba(1, 126, 185, .7) 0%, rgba(29, 66, 156, .46) 45%, transparent 72%);
+  animation: lava-lamp-drift-cyan 57s ease-in-out infinite alternate;
+}
+.lava-lamp-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 9, 29, .42);
+}
+@keyframes lava-lamp-drift-blue {
+  from { transform: translate3d(-5%, -2%, 0) scale(.94); }
+  to { transform: translate3d(27%, 21%, 0) scale(1.12); }
+}
+@keyframes lava-lamp-drift-purple {
+  from { transform: translate3d(2%, -8%, 0) scale(1.02); }
+  to { transform: translate3d(-31%, 28%, 0) scale(.9); }
+}
+@keyframes lava-lamp-drift-pink {
+  from { transform: translate3d(-14%, 5%, 0) scale(.9); }
+  to { transform: translate3d(31%, -29%, 0) scale(1.12); }
+}
+@keyframes lava-lamp-drift-cyan {
+  from { transform: translate3d(9%, 8%, 0) scale(1.08); }
+  to { transform: translate3d(-26%, -31%, 0) scale(.92); }
+}
+@media (max-width: 700px) {
+  .lava-lamp-orb { width: 90vw; height: 90vw; filter: blur(75px); }
+}
 .admin-empty p, .admin-footnote { color: #aab9d4; }
 .admin-footnote span { color: var(--red); }
 
