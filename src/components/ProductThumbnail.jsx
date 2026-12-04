@@ -4,6 +4,7 @@ import { readThumbnailFile } from "../data/modelStore.js";
 export default function ProductThumbnail({
   file,
   thumbnailId,
+  thumbnailUrl,
   alt = "",
   className = "",
 }) {
@@ -18,6 +19,10 @@ export default function ProductThumbnail({
 
     async function loadThumbnail() {
       try {
+        if (thumbnailUrl) {
+          if (active) setSource(thumbnailUrl);
+          return;
+        }
         const image = file || (thumbnailId ? await readThumbnailFile(thumbnailId) : null);
         if (!image) {
           throw new Error("This product thumbnail is no longer available. Upload it again.");
@@ -35,7 +40,7 @@ export default function ProductThumbnail({
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [file, thumbnailId]);
+  }, [file, thumbnailId, thumbnailUrl]);
 
   if (error) {
     return <span className={`product-thumbnail-error ${className}`.trim()} role="alert">{error}</span>;

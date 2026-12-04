@@ -20,6 +20,7 @@ import {
   readSavedState,
   STORAGE_KEY,
 } from "./data/products.js";
+import { sanityClient } from "./sanity/client.js";
 
 function ProductDetails({ product, onClose, onMessageProduct }) {
   const [selectedViewIndex, setSelectedViewIndex] = useState(0);
@@ -99,6 +100,7 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
               {product.modelId && selectedViewIndex === 0 ? (
                 <ProductModelViewer
                   modelId={product.modelId}
+                  modelUrl={product.modelUrl}
                   modelName={product.modelName}
                   initialOrientation={product.orientation}
                   className="detail-model-preview"
@@ -108,6 +110,7 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
               ) : thumbnailIds.length > 0 ? (
                 <ProductThumbnail
                   thumbnailId={thumbnailIds[Math.max(0, selectedImageIndex)] || thumbnailIds[0]}
+                  thumbnailUrl={product.thumbnailUrls?.[Math.max(0, selectedImageIndex)] || product.thumbnailUrl}
                   alt={`${product.name} product view ${Math.max(1, selectedImageIndex + 1)}`}
                   className="detail-thumbnail"
                 />
@@ -211,6 +214,90 @@ export default function App() {
   const toastTimer = useRef(null);
   const heroProductTimer = useRef(null);
   const heroScrollEndHandler = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSanityCatalog() {
+      try {
+        const documents = await sanityClient.fetch(`
+          *[_type == "product"] | order(_createdAt asc) {
+            _id,
+            name,
+            slug,
+            category->{title},
+            price,
+            dimensions,
+            description,
+            "thumbnailUrls": images[].asset->url,
+            "modelUrl": model.asset->url,
+            "modelName": model.asset->originalFilename,
+            featured,
+            bestSelling,
+            orientation,
+            projectType,
+            software,
+            releaseYear,
+            triangleCount,
+            textureResolution,
+            materialCount,
+            fileFormats,
+            designInspiration,
+            creativeDirection,
+            productionProcess,
+            challenges,
+            contribution
+          }
+        `);
+        if (!active || !documents.length) return;
+
+        const mapped = documents.map((document) => ({
+          id: document.slug?.current || document._id,
+          name: document.name || "",
+          category: document.category?.title || "Uncategorized",
+          price: Number(document.price) || 0,
+          dimensions: document.dimensions || "",
+          description: document.description || "",
+          visual: "buddy",
+          featured: document.featured === true,
+          bestSelling: document.bestSelling === true,
+          orientation: Array.isArray(document.orientation) && document.orientation.length === 4
+            ? normalizeOrientation(document.orientation)
+            : null,
+          thumbnailId: undefined,
+          thumbnailIds: [],
+          thumbnailUrls: document.thumbnailUrls || [],
+          thumbnailUrl: document.thumbnailUrls?.[0] || "",
+          modelId: document.modelUrl ? `sanity-${document._id}` : undefined,
+          modelUrl: document.modelUrl || "",
+          modelName: document.modelName || "",
+          projectType: document.projectType || "",
+          software: document.software || "",
+          releaseYear: document.releaseYear || "",
+          triangleCount: document.triangleCount || "",
+          textureResolution: document.textureResolution || "",
+          materialCount: document.materialCount || "",
+          fileFormats: document.fileFormats || "",
+          designInspiration: document.designInspiration || "",
+          creativeDirection: document.creativeDirection || "",
+          productionProcess: document.productionProcess || "",
+          challenges: document.challenges || "",
+          contribution: document.contribution || "",
+          createdAt: document._createdAt,
+        }));
+
+        setProducts(mapped);
+        setCategories([...new Set(mapped.map((product) => product.category).filter(Boolean))]);
+      } catch (error) {
+        notify(`Sanity catalog could not be loaded: ${error.message}`, true);
+      }
+    }
+
+    loadSanityCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialState.error) notify(initialState.error, true);

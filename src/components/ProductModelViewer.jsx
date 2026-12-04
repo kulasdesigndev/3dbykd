@@ -14,6 +14,7 @@ const VIEW_PRESETS = [
 export default function ProductModelViewer({
   file,
   modelId,
+  modelUrl,
   modelName = "",
   className = "",
   editable = false,
@@ -52,11 +53,18 @@ export default function ProductModelViewer({
 
     async function loadPreview() {
       try {
-        const record = file
-          ? { file, name: file.name || modelName }
-          : modelId
-            ? await readModelFile(modelId)
-            : null;
+        let record = null;
+        if (file) {
+          record = {file, name: file.name || modelName};
+        } else if (modelUrl) {
+          const response = await fetch(modelUrl, {signal: abortController.signal});
+          if (!response.ok) throw new Error("Could not download this 3D model.");
+          const blob = await response.blob();
+          const name = modelName || modelUrl.split("/").pop() || "model";
+          record = {file: new File([blob], name, {type: blob.type}), name};
+        } else if (modelId) {
+          record = await readModelFile(modelId);
+        }
         if (!record?.file) {
           throw new Error("This model file is no longer available. Import it again to preview it.");
         }

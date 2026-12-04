@@ -154,8 +154,8 @@ function ProductCard({ product, onView, onMessageProduct }) {
   const hasModel = Boolean(product.modelId);
   const showModel = hasModel && isPreviewActive;
   const projectYear = getProjectYear(product);
-  const firstThumbnailId = product.thumbnailId || product.thumbnailIds?.[0];
-  const alternateThumbnailId = product.thumbnailIds?.[1];
+  const firstThumbnailId = product.thumbnailId || product.thumbnailIds?.[0] || product.thumbnailUrl;
+  const alternateThumbnailId = product.thumbnailIds?.[1] || product.thumbnailUrls?.[1];
 
   return (
     <article className="product-card" data-scroll-reveal>
@@ -178,6 +178,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
         {firstThumbnailId && (
           <ProductThumbnail
             thumbnailId={firstThumbnailId}
+            thumbnailUrl={product.thumbnailUrl}
             alt=""
             className="product-card-thumbnail"
           />
@@ -185,6 +186,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
         {alternateThumbnailId && !hasModel && (
           <ProductThumbnail
             thumbnailId={alternateThumbnailId}
+            thumbnailUrl={product.thumbnailUrls?.[1]}
             alt=""
             className="product-card-alternate-thumbnail"
           />
@@ -192,6 +194,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
         {showModel ? (
           <ProductModelViewer
             modelId={product.modelId}
+            modelUrl={product.modelUrl}
             modelName={product.modelName}
             initialOrientation={product.orientation}
             className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
@@ -309,9 +312,10 @@ function HeroProjectCard({ product, index, onView }) {
           }
         }}
       >
-        {product.thumbnailId ? (
+        {product.thumbnailId || product.thumbnailUrl ? (
           <ProductThumbnail
             thumbnailId={product.thumbnailId}
+            thumbnailUrl={product.thumbnailUrl}
             alt=""
             className="hero-project-thumbnail"
           />
@@ -321,6 +325,7 @@ function HeroProjectCard({ product, index, onView }) {
         {hasModel && isPreviewActive && (
           <ProductModelViewer
             modelId={product.modelId}
+            modelUrl={product.modelUrl}
             modelName={product.modelName}
             initialOrientation={product.orientation}
             className="hero-project-model-preview"
