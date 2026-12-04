@@ -89,6 +89,9 @@ function ProductEditor({
     try {
       const saved = await onSave({
         id: product?.id || createProductId(),
+        sanityId: product?.sanityId,
+        sanitySlug: product?.sanitySlug,
+        modelAssetId: product?.modelAssetId,
         name,
         category,
         dimensions,
@@ -130,7 +133,7 @@ function ProductEditor({
         removeThumbnail,
       });
       if (saved) onClose();
-      else setError("Your changes could not be saved. Check browser storage and try again.");
+      else setError("Your changes could not be saved to Sanity. Check your account access and try again.");
     } catch (saveError) {
       setError(saveError.message || "Could not save this product.");
     } finally {
@@ -178,7 +181,7 @@ function ProductEditor({
     setError("");
   }
 
-  function addProductCategory() {
+  async function addProductCategory() {
     const name = newCategory.trim();
     if (!name) {
       setError("Enter a category name.");
@@ -188,14 +191,18 @@ function ProductEditor({
       setError("That category already exists.");
       return;
     }
-    if (!onSaveCategory(name)) {
-      setError("The category could not be saved. Check browser storage and try again.");
-      return;
+    try {
+      if (!await onSaveCategory(name)) {
+        setError("The category could not be saved to Sanity.");
+        return;
+      }
+      setSelectedCategory(name);
+      setNewCategory("");
+      setShowNewCategory(false);
+      setError("");
+    } catch (saveError) {
+      setError(saveError.message || "The category could not be saved to Sanity.");
     }
-    setSelectedCategory(name);
-    setNewCategory("");
-    setShowNewCategory(false);
-    setError("");
   }
 
   const hasModel = !removeModel && (modelFile || product?.modelId);
@@ -360,6 +367,7 @@ function ProductEditor({
                     <div className="editor-thumbnail-item" key={thumbnailId}>
                       <ProductThumbnail
                         thumbnailId={thumbnailId}
+                        thumbnailUrl={product?.thumbnailAssets?.find((asset) => asset._id === thumbnailId)?.url}
                         alt={thumbnailNames[index] || `Product image ${index + 1}`}
                         className="editor-thumbnail-preview"
                       />
@@ -430,6 +438,7 @@ function ProductEditor({
                 <ProductModelViewer
                   file={modelFile || undefined}
                   modelId={modelFile ? undefined : product?.modelId}
+                  modelUrl={product?.modelUrl}
                   modelName={modelName}
                   className="editor-model-preview"
                   editable
@@ -493,8 +502,9 @@ function createProductId() {
 
 function CategoryManager({ categories, products, onAdd, onRemove, onClose }) {
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  function submitCategory(event) {
+  async function submitCategory(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const name = String(new FormData(form).get("category") || "").trim();
@@ -506,9 +516,19 @@ function CategoryManager({ categories, products, onAdd, onRemove, onClose }) {
       setError("That category already exists.");
       return;
     }
-    onAdd(name);
-    form.reset();
+    setSaving(true);
     setError("");
+    try {
+      if (!await onAdd(name)) {
+        setError("The category could not be saved to Sanity.");
+        return;
+      }
+      form.reset();
+    } catch (saveError) {
+      setError(saveError.message || "The category could not be saved to Sanity.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -527,7 +547,7 @@ function CategoryManager({ categories, products, onAdd, onRemove, onClose }) {
       <form className="category-add-form" onSubmit={submitCategory}>
         <label className="visually-hidden" htmlFor="new-category">New category name</label>
         <input id="new-category" name="category" required maxLength={30} placeholder="e.g. Tiny upgrades" />
-        <button className="button button-dark" type="submit">Add <span>＋</span></button>
+        <button className="button button-dark" type="submit" disabled={saving}>{saving ? "Saving…" : "Add"} <span>＋</span></button>
       </form>
       <p className="category-help">Products in a category must be moved before that category can be removed.</p>
       <div className="category-manage-list">
@@ -562,7 +582,7 @@ function ProductRow({ product, onEdit, onDelete, onToggleFeatured, onToggleBestS
         <div className="table-product">
           <span className={`table-thumb visual-${product.visual}`} aria-hidden="true">
             {product.thumbnailId ? (
-              <ProductThumbnail thumbnailId={product.thumbnailId} alt="" />
+              <ProductThumbnail thumbnailId={product.thumbnailId} thumbnailUrl={product.thumbnailUrl} alt="" />
             ) : (
               <ProductArtwork visual={product.visual} />
             )}
@@ -652,7 +672,7 @@ export default function AdminDashboard({
           <span className="brand-copy"><strong>3D <span>by KD</span></strong><small>STUDIO ADMIN</small></span>
         </a>
         <div className="admin-top-actions">
-          <span className="admin-live"><i /> Changes save on this device</span>
+          <span className="admin-live"><i /> Changes save to Sanity</span>
           <button className="button button-outline" type="button" onClick={onBack}><span aria-hidden="true">←</span> View storefront</button>
         </div>
       </header>
@@ -671,7 +691,7 @@ export default function AdminDashboard({
             <div>
               <div className="eyebrow">YOUR STUDIO, AT A GLANCE</div>
               <h1>Good morning, KD<span>✳</span></h1>
-              <p>Manage your objects and shape what customers see.</p>
+              <p>Manage your objects here. Use your Sanity account to save changes.</p>
             </div>
             <div className="admin-heading-actions">
               <label className="button button-outline import-model-button">Import 3D model <span>↥</span>
@@ -721,7 +741,7 @@ export default function AdminDashboard({
               </div>
             )}
           </section>
-          <p className="admin-footnote"><span>✳</span> Featured objects rotate in the storefront spotlight. Best sellers can also join the carousel.</p>
+          <p className="admin-footnote"><span>✳</span> Your Sanity account controls who can save changes. Keep editing here in your Studio Admin.</p>
         </section>
       </div>
 

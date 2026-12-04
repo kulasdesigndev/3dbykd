@@ -1,8 +1,18 @@
-import {createClient} from '@sanity/client'
+import { createClient } from "@sanity/client";
+
+const clientConfig = {
+  projectId: "1modjogp",
+  dataset: "production",
+  apiVersion: "2026-12-04",
+};
 
 export const sanityClient = createClient({
-  projectId: '1modjogp',
-  dataset: 'production',
-  apiVersion: '2026-12-04',
+  ...clientConfig,
   useCdn: true,
-})
+});
+
+export const sanityAdminClient = createClient({
+  ...clientConfig,
+  useCdn: false,
+  withCredentials: true,
+});

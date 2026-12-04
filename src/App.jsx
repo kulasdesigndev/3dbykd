@@ -7,20 +7,14 @@ import ProductModelViewer from "./components/ProductModelViewer.jsx";
 import ProductMessageModal from "./components/ProductMessageModal.jsx";
 import ProductThumbnail from "./components/ProductThumbnail.jsx";
 import Storefront from "./components/Storefront.jsx";
-import {
-  deleteModelFile,
-  deleteThumbnailFile,
-  saveModelFile,
-  saveThumbnailFile,
-} from "./data/modelStore.js";
+import { readModelFile, readThumbnailFile } from "./data/modelStore.js";
 import {
   formatPrice,
   isValidOrientation,
   normalizeOrientation,
   readSavedState,
-  STORAGE_KEY,
 } from "./data/products.js";
-import { sanityClient } from "./sanity/client.js";
+import { sanityAdminClient, sanityClient } from "./sanity/client.js";
 
 const AdminDashboard = lazy(() => import("./components/AdminDashboard.jsx"));
 
@@ -31,6 +25,109 @@ function optimizeSanityImageUrl(url) {
   imageUrl.searchParams.set("w", "1200");
   imageUrl.searchParams.set("q", "80");
   return imageUrl.toString();
+}
+
+async function fetchSanityCatalog(client = sanityClient) {
+  const [documents, categoryDocuments] = await Promise.all([
+    client.fetch(`
+      *[_type == "product"] | order(_createdAt asc) {
+        _id,
+        _createdAt,
+        name,
+        slug,
+        category->{title},
+        price,
+        dimensions,
+        description,
+        "thumbnailAssets": images[].asset->{_id, url, originalFilename},
+        "modelAsset": model.asset->{_id, url, originalFilename},
+        featured,
+        bestSelling,
+        orientation,
+        projectType,
+        software,
+        releaseYear,
+        triangleCount,
+        textureResolution,
+        materialCount,
+        fileFormats,
+        designInspiration,
+        creativeDirection,
+        productionProcess,
+        challenges,
+        contribution
+      }
+    `),
+    client.fetch('*[_type == "category"] | order(title asc) {_id, title}'),
+  ]);
+
+  const products = documents.map((document) => {
+    const thumbnailAssets = (document.thumbnailAssets || [])
+      .filter((asset) => asset && typeof asset._id === "string" && typeof asset.url === "string")
+      .map((asset) => ({
+        ...asset,
+        url: optimizeSanityImageUrl(asset.url),
+      }));
+    const thumbnailIds = thumbnailAssets.map((asset) => asset._id);
+    const modelAsset = document.modelAsset?._id ? document.modelAsset : null;
+    return {
+      id: document.slug?.current || document._id,
+      sanityId: document._id,
+      sanitySlug: document.slug?.current || "",
+      name: document.name || "",
+      category: document.category?.title || "Uncategorized",
+      price: Number(document.price) || 0,
+      dimensions: document.dimensions || "",
+      description: document.description || "",
+      visual: "buddy",
+      featured: document.featured === true,
+      bestSelling: document.bestSelling === true,
+      orientation: Array.isArray(document.orientation) && document.orientation.length === 4
+        ? normalizeOrientation(document.orientation)
+        : null,
+      modelId: modelAsset ? `sanity-${document._id}` : undefined,
+      modelAssetId: modelAsset?._id,
+      modelUrl: modelAsset?.url || "",
+      modelName: modelAsset?.originalFilename || "",
+      thumbnailId: thumbnailIds[0],
+      thumbnailIds,
+      thumbnailAssets,
+      thumbnailNames: thumbnailAssets.map((asset) => asset.originalFilename || ""),
+      thumbnailUrls: thumbnailAssets.map((asset) => asset.url),
+      thumbnailUrl: thumbnailAssets[0]?.url || "",
+      projectType: document.projectType || "",
+      software: document.software || "",
+      releaseYear: document.releaseYear || "",
+      triangleCount: document.triangleCount || "",
+      textureResolution: document.textureResolution || "",
+      materialCount: document.materialCount || "",
+      fileFormats: document.fileFormats || "",
+      designInspiration: document.designInspiration || "",
+      creativeDirection: document.creativeDirection || "",
+      productionProcess: document.productionProcess || "",
+      challenges: document.challenges || "",
+      contribution: document.contribution || "",
+      createdAt: document._createdAt,
+    };
+  });
+
+  return {
+    products,
+    categories: categoryDocuments
+      .map((category) => category.title)
+      .filter((title) => typeof title === "string" && title.trim()),
+  };
+}
+
+function getSanityAdminError(error) {
+  const statusCode = error?.statusCode || error?.response?.statusCode;
+  if (statusCode === 401) {
+    return new Error("Sign in to your Sanity account in this browser, then try again.");
+  }
+  if (statusCode === 403) {
+    return new Error("Your Sanity account does not have permission to edit this project.");
+  }
+  return new Error(error?.message || "The change could not be saved to Sanity.");
 }
 
 function ProjectDetailsSkeleton({ product, onClose }) {
@@ -209,7 +306,11 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
                     aria-pressed={selectedViewIndex === index + imageOffset}
                     onClick={() => setSelectedViewIndex(index + imageOffset)}
                   >
-                    <ProductThumbnail thumbnailId={thumbnailId} alt="" />
+                    <ProductThumbnail
+                      thumbnailId={thumbnailId}
+                      thumbnailUrl={product.thumbnailUrls?.[index]}
+                      alt=""
+                    />
                   </button>
                 ))}
               </div>
@@ -292,79 +393,14 @@ export default function App() {
 
     async function loadSanityCatalog() {
       try {
-        const documents = await sanityClient.fetch(`
-          *[_type == "product"] | order(_createdAt asc) {
-            _id,
-            name,
-            slug,
-            category->{title},
-            price,
-            dimensions,
-            description,
-            "thumbnailUrls": images[].asset->url,
-            "modelUrl": model.asset->url,
-            "modelName": model.asset->originalFilename,
-            featured,
-            bestSelling,
-            orientation,
-            projectType,
-            software,
-            releaseYear,
-            triangleCount,
-            textureResolution,
-            materialCount,
-            fileFormats,
-            designInspiration,
-            creativeDirection,
-            productionProcess,
-            challenges,
-            contribution
-          }
-        `);
-        if (!active || !documents.length) return;
-
-        const mapped = documents.map((document) => {
-          const thumbnailUrls = (document.thumbnailUrls || [])
-            .filter((url) => typeof url === "string")
-            .map(optimizeSanityImageUrl);
-          return {
-            id: document.slug?.current || document._id,
-            name: document.name || "",
-            category: document.category?.title || "Uncategorized",
-            price: Number(document.price) || 0,
-            dimensions: document.dimensions || "",
-            description: document.description || "",
-            visual: "buddy",
-            featured: document.featured === true,
-            bestSelling: document.bestSelling === true,
-            orientation: Array.isArray(document.orientation) && document.orientation.length === 4
-              ? normalizeOrientation(document.orientation)
-              : null,
-            thumbnailId: undefined,
-            thumbnailIds: [],
-            thumbnailUrls,
-            thumbnailUrl: thumbnailUrls[0] || "",
-            modelId: document.modelUrl ? `sanity-${document._id}` : undefined,
-            modelUrl: document.modelUrl || "",
-            modelName: document.modelName || "",
-            projectType: document.projectType || "",
-            software: document.software || "",
-            releaseYear: document.releaseYear || "",
-            triangleCount: document.triangleCount || "",
-            textureResolution: document.textureResolution || "",
-            materialCount: document.materialCount || "",
-            fileFormats: document.fileFormats || "",
-            designInspiration: document.designInspiration || "",
-            creativeDirection: document.creativeDirection || "",
-            productionProcess: document.productionProcess || "",
-            challenges: document.challenges || "",
-            contribution: document.contribution || "",
-            createdAt: document._createdAt,
-          };
-        });
-
-        setProducts(mapped);
-        setCategories([...new Set(mapped.map((product) => product.category).filter(Boolean))]);
+        const catalog = await fetchSanityCatalog();
+        if (!active || (!catalog.products.length && !catalog.categories.length)) return;
+        setProducts(catalog.products);
+        setCategories(
+          catalog.categories.length
+            ? catalog.categories
+            : [...new Set(catalog.products.map((product) => product.category).filter(Boolean))],
+        );
       } catch (error) {
         if (active) {
           notify(`Sanity catalog could not be loaded: ${error.message}`, true);
@@ -490,208 +526,274 @@ export default function App() {
     );
   }
 
-  function commit(nextProducts, nextCategories, successMessage) {
+  async function refreshSanityCatalog() {
+    const catalog = await fetchSanityCatalog(sanityAdminClient);
+    setProducts(catalog.products);
+    setCategories(
+      catalog.categories.length
+        ? catalog.categories
+        : [...new Set(catalog.products.map((product) => product.category).filter(Boolean))],
+    );
+  }
+
+  async function refreshAfterSanityWrite(successMessage) {
     try {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ products: nextProducts, categories: nextCategories }),
-      );
-      setProducts(nextProducts);
-      setCategories(nextCategories);
+      await refreshSanityCatalog();
       notify(successMessage);
-      return true;
     } catch (error) {
-      notify(`Your changes couldn't be saved on this device: ${error.message}`, true);
-      return false;
+      notify(
+        `${successMessage} The admin view could not refresh: ${getSanityAdminError(error).message}`,
+        true,
+      );
     }
+  }
+
+  async function uploadSanityAsset(type, file, filename = file.name) {
+    const asset = await sanityAdminClient.assets.upload(type, file, { filename });
+    return asset;
   }
 
   async function saveProduct(product) {
     if (product.orientation !== undefined && !isValidOrientation(product.orientation)) {
       throw new Error("Orientation must contain four finite quaternion values.");
     }
-    const existing = products.find((item) => item.id === product.id);
-    let modelId = product.modelId;
-    let thumbnailId = product.thumbnailId;
-    if (product.modelFile) {
-      modelId = await saveModelFile(product.modelFile);
-    } else if (product.removeModel) {
-      modelId = undefined;
-    }
-    let thumbnailIds = [];
-    let newThumbnailIds = [];
+
+    const existing = products.find((item) =>
+      product.sanityId
+        ? item.sanityId === product.sanityId
+        : item.id === product.id,
+    );
+    const documentId = product.sanityId || existing?.sanityId;
+
     try {
-      if (product.thumbnailFiles?.length) {
-        newThumbnailIds = await Promise.all(
-          product.thumbnailFiles.map((file) => saveThumbnailFile(file)),
-        );
-        thumbnailIds = newThumbnailIds;
-      } else if (product.thumbnailFile) {
-        newThumbnailIds = [await saveThumbnailFile(product.thumbnailFile)];
-        thumbnailIds = newThumbnailIds;
-      }
+      const categoryId = await sanityAdminClient.fetch(
+        '*[_type == "category" && title == $title][0]._id',
+        { title: product.category },
+      );
+      if (!categoryId) throw new Error(`The Sanity category "${product.category}" was not found.`);
+
+      const imageAssets = [];
       if (!product.removeThumbnail) {
-        const retainedIds = Array.isArray(product.thumbnailIds)
+        const selectedThumbnailIds = product.thumbnailIds?.length
           ? product.thumbnailIds
           : product.thumbnailId
             ? [product.thumbnailId]
             : [];
-        thumbnailIds = [...retainedIds, ...thumbnailIds];
-      } else {
-        thumbnailIds = [];
-      }
-      thumbnailId = thumbnailIds[0];
-    } catch (error) {
-      if (product.modelFile) await deleteModelFile(modelId);
-      throw error;
-    }
+        for (const [index, thumbnailId] of selectedThumbnailIds.entries()) {
+          let asset = existing?.thumbnailAssets?.find((item) => item._id === thumbnailId);
+          if (!asset && thumbnailId.startsWith("image-")) {
+            asset = await sanityAdminClient.fetch(
+              '*[_id == $id && _type == "sanity.imageAsset"][0]{_id, url, originalFilename}',
+              { id: thumbnailId },
+            );
+          }
+          if (!asset) {
+            const file = await readThumbnailFile(thumbnailId);
+            if (!file) {
+              throw new Error(`Product image ${index + 1} is no longer available. Upload it again.`);
+            }
+            asset = await uploadSanityAsset(
+              "image",
+              file,
+              file.name || existing?.thumbnailNames?.[index] || "product-image",
+            );
+          }
+          imageAssets.push(asset);
+        }
 
-    const {
-      modelFile,
-      removeModel,
-      thumbnailFile,
-      thumbnailFiles,
-      removeThumbnail,
-      ...productData
-    } = product;
-    const savedProduct = {
-      ...productData,
-      createdAt: existing ? existing.createdAt : new Date().toISOString(),
-      modelId,
-      orientation: product.removeModel
+        const newThumbnailFiles = product.thumbnailFiles?.length
+          ? product.thumbnailFiles
+          : product.thumbnailFile
+            ? [product.thumbnailFile]
+            : [];
+        for (const file of newThumbnailFiles) {
+          imageAssets.push(await uploadSanityAsset("image", file));
+        }
+      }
+
+      let modelAssetId = product.removeModel
+        ? undefined
+        : product.modelAssetId || existing?.modelAssetId;
+      if (!product.removeModel && product.modelFile) {
+        const modelAsset = await uploadSanityAsset("file", product.modelFile);
+        modelAssetId = modelAsset._id;
+      } else if (
+        !product.removeModel &&
+        !modelAssetId &&
+        product.modelId &&
+        !product.modelId.startsWith("sanity-")
+      ) {
+        const storedModel = await readModelFile(product.modelId);
+        if (!storedModel?.file) {
+          throw new Error("The saved 3D model is no longer available. Upload it again.");
+        }
+        const modelAsset = await uploadSanityAsset(
+          "file",
+          storedModel.file,
+          storedModel.name || "product-model.stl",
+        );
+        modelAssetId = modelAsset._id;
+      }
+
+      const slugBase = product.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "product";
+      const slug = existing?.sanitySlug || product.sanitySlug ||
+        `${slugBase}-${String(product.id).slice(-6)}`;
+      const fields = {
+        name: product.name,
+        slug: { _type: "slug", current: slug },
+        category: { _type: "reference", _ref: categoryId },
+        price: product.price,
+        dimensions: product.dimensions,
+        description: product.description || "",
+        images: imageAssets.map((asset, index) => ({
+          _key: window.crypto?.randomUUID?.() || `image-${Date.now()}-${index}`,
+          _type: "image",
+          asset: { _type: "reference", _ref: asset._id },
+        })),
+        featured: product.featured === true,
+        bestSelling: product.bestSelling === true,
+        projectType: product.projectType || "",
+        software: product.software || "",
+        releaseYear: product.releaseYear || "",
+        triangleCount: product.triangleCount || "",
+        textureResolution: product.textureResolution || "",
+        materialCount: product.materialCount || "",
+        fileFormats: product.fileFormats || "",
+        designInspiration: product.designInspiration || "",
+        creativeDirection: product.creativeDirection || "",
+        productionProcess: product.productionProcess || "",
+        challenges: product.challenges || "",
+        contribution: product.contribution || "",
+      };
+      if (modelAssetId) {
+        fields.model = {
+          _type: "file",
+          asset: { _type: "reference", _ref: modelAssetId },
+        };
+      }
+
+      const orientation = product.removeModel
         ? null
         : product.orientation !== undefined
           ? normalizeOrientation(product.orientation)
-          : existing?.orientation ?? null,
-      modelName: product.removeModel
-        ? ""
-        : product.modelFile?.name || existing?.modelName || "",
-      thumbnailId,
-      thumbnailIds,
-      thumbnailName: product.removeThumbnail
-        ? ""
-        : product.thumbnailFiles?.[0]?.name || product.thumbnailFile?.name || existing?.thumbnailName || "",
-      thumbnailNames: product.removeThumbnail
-        ? []
-        : product.thumbnailNames || existing?.thumbnailNames || [],
-    };
-    const updatedProducts = [...products];
-    const existingIndex = updatedProducts.findIndex((item) => item.id === savedProduct.id);
-    if (existingIndex === -1) {
-      updatedProducts.push(savedProduct);
-    } else {
-      updatedProducts[existingIndex] = savedProduct;
-    }
-    const saved = commit(
-      updatedProducts,
-      categories,
-      existingIndex === -1 ? "Product added to your collection." : "Product updated.",
-    );
-    if (!saved) {
-      if (product.modelFile) await deleteModelFile(modelId);
-      for (const newThumbnailId of newThumbnailIds) {
-        await deleteThumbnailFile(newThumbnailId);
-      }
-      return false;
-    }
-    if (existing?.modelId && existing.modelId !== modelId) {
-      try {
-        await deleteModelFile(existing.modelId);
-      } catch (error) {
-        notify(`Product saved, but the previous model could not be removed: ${error.message}`, true);
-      }
-    }
-    const previousThumbnailIds = existing?.thumbnailIds?.length
-      ? existing.thumbnailIds
-      : existing?.thumbnailId
-        ? [existing.thumbnailId]
-        : [];
-    for (const previousId of previousThumbnailIds) {
-      if (!thumbnailIds.includes(previousId)) {
-        try {
-          await deleteThumbnailFile(previousId);
-        } catch (error) {
-          notify(`Product saved, but a previous thumbnail could not be removed: ${error.message}`, true);
+          : existing?.orientation ?? null;
+      if (orientation) fields.orientation = orientation;
+
+      if (documentId) {
+        let mutation = sanityAdminClient.patch(documentId).set(fields);
+        if (!modelAssetId || !orientation) {
+          mutation = mutation.unset([
+            ...(!modelAssetId ? ["model"] : []),
+            ...(!orientation ? ["orientation"] : []),
+          ]);
         }
+        await mutation.commit();
+      } else {
+        await sanityAdminClient.create({
+          _type: "product",
+          ...fields,
+        });
       }
+
+      await refreshAfterSanityWrite(
+        documentId ? "Product updated in Sanity." : "Product added to Sanity.",
+      );
+      return true;
+    } catch (error) {
+      throw getSanityAdminError(error);
     }
-    return true;
   }
 
   async function deleteProduct(product) {
     if (!window.confirm(`Delete "${product.name}" from your collection?`)) return;
-    const saved = commit(
-      products.filter((item) => item.id !== product.id),
-      categories,
-      "Product deleted.",
-    );
-    if (saved && product.modelId) {
-      try {
-        await deleteModelFile(product.modelId);
-      } catch (error) {
-        notify(`Product deleted, but its 3D model could not be removed: ${error.message}`, true);
-      }
-    }
-    if (saved) {
-      const thumbnailIds = product.thumbnailIds?.length
-        ? product.thumbnailIds
-        : product.thumbnailId
-          ? [product.thumbnailId]
-          : [];
-      for (const thumbnailId of thumbnailIds) {
-        try {
-          await deleteThumbnailFile(thumbnailId);
-        } catch (error) {
-          notify(`Product deleted, but a thumbnail could not be removed: ${error.message}`, true);
-        }
-      }
+    try {
+      if (!product.sanityId) throw new Error("This product is not connected to a Sanity document.");
+      await sanityAdminClient.delete(product.sanityId);
+      setProducts((current) => current.filter((item) => item.sanityId !== product.sanityId));
+      await refreshAfterSanityWrite("Product deleted from Sanity.");
+    } catch (error) {
+      notify(getSanityAdminError(error).message, true);
     }
   }
 
-  function toggleFeatured(selectedProduct) {
-    const nextFeatured = !selectedProduct.featured;
-    commit(
-      products.map((product) => ({
-        ...product,
-        featured: product.id === selectedProduct.id ? nextFeatured : product.featured,
-      })),
-      categories,
-      nextFeatured
-        ? `${selectedProduct.name} added to the featured carousel.`
-        : `${selectedProduct.name} removed from the featured carousel.`,
+  async function updateProductFlag(product, field, value, successMessage) {
+    try {
+      if (!product.sanityId) throw new Error("This product is not connected to a Sanity document.");
+      await sanityAdminClient.patch(product.sanityId).set({ [field]: value }).commit();
+      setProducts((current) =>
+        current.map((item) =>
+          item.sanityId === product.sanityId ? { ...item, [field]: value } : item,
+        ),
+      );
+      await refreshAfterSanityWrite(successMessage);
+    } catch (error) {
+      notify(getSanityAdminError(error).message, true);
+    }
+  }
+
+  function toggleFeatured(product) {
+    const featured = !product.featured;
+    return updateProductFlag(
+      product,
+      "featured",
+      featured,
+      featured
+        ? `${product.name} added to the featured carousel.`
+        : `${product.name} removed from the featured carousel.`,
     );
   }
 
-  function toggleBestSelling(selectedProduct) {
-    const nextBestSelling = !selectedProduct.bestSelling;
-    commit(
-      products.map((product) => ({
-        ...product,
-        bestSelling: product.id === selectedProduct.id ? nextBestSelling : product.bestSelling,
-      })),
-      categories,
-      nextBestSelling
-        ? `${selectedProduct.name} marked as a best seller.`
-        : `${selectedProduct.name} removed from best sellers.`,
+  function toggleBestSelling(product) {
+    const bestSelling = !product.bestSelling;
+    return updateProductFlag(
+      product,
+      "bestSelling",
+      bestSelling,
+      bestSelling
+        ? `${product.name} marked as a best seller.`
+        : `${product.name} removed from best sellers.`,
     );
   }
 
-  function addCategory(category) {
-    return commit([...products], [...categories, category], "Category added.");
+  async function addCategory(category) {
+    try {
+      const existingTitles = await sanityAdminClient.fetch(
+        '*[_type == "category"].title',
+      );
+      if (existingTitles.some(
+        (title) => title.toLocaleLowerCase() === category.toLocaleLowerCase(),
+      )) return false;
+      await sanityAdminClient.create({ _type: "category", title: category });
+      setCategories((current) => [...current, category]);
+      await refreshAfterSanityWrite("Category added to Sanity.");
+      return true;
+    } catch (error) {
+      throw getSanityAdminError(error);
+    }
   }
 
-  function deleteCategory(category) {
+  async function deleteCategory(category) {
     if (
       products.some((product) => product.category === category) ||
       categories.length <= 1
     ) {
       return;
     }
-    commit(
-      [...products],
-      categories.filter((item) => item !== category),
-      "Category removed.",
-    );
+    try {
+      const categoryId = await sanityAdminClient.fetch(
+        '*[_type == "category" && title == $title][0]._id',
+        { title: category },
+      );
+      if (!categoryId) throw new Error(`The Sanity category "${category}" was not found.`);
+      await sanityAdminClient.delete(categoryId);
+      setCategories((current) => current.filter((item) => item !== category));
+      await refreshAfterSanityWrite("Category removed from Sanity.");
+    } catch (error) {
+      notify(getSanityAdminError(error).message, true);
+    }
   }
 
   function returnToStorefront() {
