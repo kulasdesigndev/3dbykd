@@ -148,23 +148,8 @@ export default function ProductModelViewer({
           aria-live={previewReady || error ? undefined : "polite"}
           aria-hidden={previewReady || Boolean(error)}
         >
-          <div className="model-loading-art" aria-hidden="true">
-            <span className="model-loading-orbit" />
-            <span className="model-loading-cube">
-              <span className="model-loading-face model-loading-face-front">3D</span>
-              <span className="model-loading-face model-loading-face-back" />
-              <span className="model-loading-face model-loading-face-right" />
-              <span className="model-loading-face model-loading-face-left" />
-              <span className="model-loading-face model-loading-face-top" />
-              <span className="model-loading-face model-loading-face-bottom" />
-            </span>
-            <span className="model-loading-platform" />
-          </div>
-          <div className="model-loading-copy">
-            <span className="model-loading-brand"><strong>3D</strong> by KD</span>
-            <span className="model-loading-message">Preparing your model</span>
-            <span className="model-loading-progress" aria-hidden="true"><i /></span>
-          </div>
+          <span className="model-loading-spinner" aria-hidden="true" />
+          <span className="model-loading-message">Loading 3D model</span>
         </div>
         <div
           ref={containerRef}

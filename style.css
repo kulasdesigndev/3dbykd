@@ -3807,9 +3807,9 @@ body::before {
   z-index: 1;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   overflow: hidden;
   color: var(--ink);
   background:
@@ -3822,139 +3822,25 @@ body::before {
   opacity: 0;
   pointer-events: none;
 }
-.model-loading-art {
-  position: relative;
-  width: 164px;
-  height: 142px;
-  perspective: 460px;
-}
-.model-loading-orbit {
-  position: absolute;
-  top: 46%;
-  left: 50%;
-  width: 132px;
-  height: 46px;
-  border: 1px solid rgba(1, 126, 185, .46);
+.model-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(240, 245, 255, .24);
+  border-top-color: var(--pink);
   border-radius: 50%;
-  transform: translate(-50%, -50%);
-  animation: model-loading-orbit 6s linear infinite;
-}
-.model-loading-cube {
-  position: absolute;
-  z-index: 1;
-  top: 44%;
-  left: 50%;
-  width: 50px;
-  height: 50px;
-  transform-style: preserve-3d;
-  transform: translate(-50%, -50%) rotateX(-22deg) rotateY(24deg);
-  animation: model-loading-cube-turn 5s linear infinite;
-}
-.model-loading-face {
-  position: absolute;
-  display: grid;
-  width: 50px;
-  height: 50px;
-  place-items: center;
-  border: 1px solid rgba(240, 245, 255, .42);
-  background: rgba(7, 23, 68, .92);
-  backface-visibility: hidden;
-}
-.model-loading-face-front {
-  border-color: var(--pink);
-  color: var(--ink);
-  font: 800 17px/1 var(--display);
-  transform: translateZ(25px);
-}
-.model-loading-face-back { transform: rotateY(180deg) translateZ(25px); }
-.model-loading-face-right {
-  border-color: var(--red);
-  background: rgba(204, 33, 13, .22);
-  transform: rotateY(90deg) translateZ(25px);
-}
-.model-loading-face-left {
-  border-color: var(--blue);
-  background: rgba(1, 126, 185, .22);
-  transform: rotateY(-90deg) translateZ(25px);
-}
-.model-loading-face-top {
-  border-color: var(--blue);
-  background: rgba(1, 126, 185, .2);
-  transform: rotateX(90deg) translateZ(25px);
-}
-.model-loading-face-bottom {
-  border-color: var(--pink);
-  background: rgba(245, 1, 113, .16);
-  transform: rotateX(-90deg) translateZ(25px);
-}
-.model-loading-platform {
-  position: absolute;
-  bottom: 23px;
-  left: 50%;
-  width: 92px;
-  height: 18px;
-  border: 1px solid rgba(245, 1, 113, .5);
-  border-radius: 50%;
-  background: rgba(1, 126, 185, .12);
-  transform: translateX(-50%);
-  animation: model-loading-platform 1.6s ease-in-out infinite;
-}
-.model-loading-copy {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 7px;
-}
-.model-loading-brand {
-  color: var(--ink);
-  font: 700 12px/1 var(--display);
-  letter-spacing: .14em;
-  text-transform: uppercase;
-}
-.model-loading-brand strong {
-  color: var(--pink);
-  font-weight: 800;
+  animation: model-loading-spin .8s linear infinite;
 }
 .model-loading-message {
-  color: var(--muted);
-  font-size: 9px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
 }
-.model-loading-progress {
-  width: 126px;
-  height: 2px;
-  margin-top: 7px;
-  overflow: hidden;
-  background: rgba(156, 172, 203, .2);
-}
-.model-loading-progress i {
-  display: block;
-  width: 38%;
-  height: 100%;
-  background: linear-gradient(90deg, var(--pink), var(--blue));
-  animation: model-loading-progress 1.25s ease-in-out infinite;
-}
-@keyframes model-loading-orbit {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
-}
-@keyframes model-loading-cube-turn {
-  from { transform: translate(-50%, -50%) rotateX(-22deg) rotateY(24deg); }
-  to { transform: translate(-50%, -50%) rotateX(-22deg) rotateY(384deg); }
-}
-@keyframes model-loading-platform {
-  50% { opacity: .48; transform: translateX(-50%) scale(.9); }
-}
-@keyframes model-loading-progress {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(360%); }
+@keyframes model-loading-spin {
+  to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .model-loading-orbit,
-  .model-loading-cube,
-  .model-loading-platform,
-  .model-loading-progress i {
+  .model-loading-spinner {
     animation: none;
   }
 }
