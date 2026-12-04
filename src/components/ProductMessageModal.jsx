@@ -6,7 +6,7 @@ import { MESSENGER_URL } from "../data/contact.js";
 export default function ProductMessageModal({ product, onClose }) {
   const [copyStatus, setCopyStatus] = useState("");
   const message =
-    `Hi Kulas Design! I'm interested in ${product.name} (${formatPrice(product.price)}). ` +
+    `Hi Kulas Design! I'm interested in ${product.name} (from ${formatPrice(product.price)}). ` +
     "Is it available? Please share the options, production time, and delivery details.";
 
   async function copyMessage() {

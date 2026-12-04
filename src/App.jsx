@@ -163,7 +163,7 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
               ))}
             </dl>
             <div className="project-contact-actions">
-              <strong className="detail-price">{formatPrice(product.price)}</strong>
+              <strong className="detail-price">From {formatPrice(product.price)}</strong>
               <button
                 className="button button-dark"
                 type="button"

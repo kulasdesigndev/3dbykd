@@ -237,7 +237,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
           )}
         </div>
         <div className="product-card-actions">
-          <span className="product-price">{formatPrice(product.price)}</span>
+          <span className="product-price">From {formatPrice(product.price)}</span>
           <button
             className="product-message-button"
             type="button"
@@ -337,7 +337,7 @@ function HeroProjectCard({ product, index, onView }) {
       </span>
       <span className="hero-project-info">
         <strong>{product.name}</strong>
-        <span>{formatPrice(product.price)} <b aria-hidden="true">↗</b></span>
+        <span>From {formatPrice(product.price)} <b aria-hidden="true">↗</b></span>
       </span>
     </button>
   );
