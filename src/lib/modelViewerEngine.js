@@ -465,7 +465,6 @@ export async function mountModelPreview(
 
     if (extension === "stl") {
       const geometry = new STLLoader().parse(buffer);
-      geometry.computeVertexNormals();
       const material = new MeshStandardMaterial({
         color: 0xef554c,
         roughness: 0.56,
@@ -503,13 +502,25 @@ export async function mountModelPreview(
     }
     const orientedBounds = recenterOrientedModel();
     modelRadius = orientedBounds.getSize(new Vector3()).length() / 2;
+    const modelInfo = getModelInfo(model);
+    const pixelRatioScale = modelInfo.triangles > 750_000
+      ? 0.72
+      : modelInfo.triangles > 300_000
+        ? 0.88
+        : 1;
+    renderer.setPixelRatio(
+      Math.max(
+        0.7,
+        Math.min(window.devicePixelRatio || 1, 1.25) * pixelRatioScale,
+      ),
+    );
     resize();
     onStatus(
       editable
         ? "Drag to set the starting view · Save to keep your changes"
         : "Drag to orbit · scroll to zoom · right-drag to pan",
     );
-    onModelInfo?.(getModelInfo(model));
+    onModelInfo?.(modelInfo);
 
     return cleanup;
   } catch (error) {

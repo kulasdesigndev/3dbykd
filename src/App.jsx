@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import LoadingScreen from "./components/LoadingScreen.jsx";
 import Modal from "./components/Modal.jsx";
+import CookieConsentBanner from "./components/CookieConsentBanner.jsx";
 import ProductArtwork from "./components/ProductArtwork.jsx";
 import ProductModelViewer from "./components/ProductModelViewer.jsx";
 import ProductMessageModal from "./components/ProductMessageModal.jsx";
@@ -728,6 +729,7 @@ export default function App() {
         />
       )}
       {!isAdmin && <LoadingScreen visible={isCatalogLoading} />}
+      {!isCatalogLoading && <CookieConsentBanner />}
       {viewingProduct && isProjectSkeletonVisible && (
         <ProjectDetailsSkeleton product={viewingProduct} onClose={closeProduct} />
       )}
