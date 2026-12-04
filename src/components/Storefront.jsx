@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ProductArtwork from "./ProductArtwork.jsx";
-import ProductModelViewer from "./ProductModelViewer.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
 import { formatPrice } from "../data/products.js";
 import { FACEBOOK_PAGE_URL, MESSENGER_URL } from "../data/contact.js";
@@ -148,11 +147,8 @@ function StudioContact() {
   );
 }
 
-function ProductCard({ product, onView, onMessageProduct }) {
-  const [isPreviewActive, setIsPreviewActive] = useState(false);
-  const [isModelReady, setIsModelReady] = useState(false);
+const ProductCard = memo(function ProductCard({ product, onView, onMessageProduct }) {
   const hasModel = Boolean(product.modelId);
-  const showModel = hasModel && isPreviewActive;
   const projectYear = getProjectYear(product);
   const firstThumbnailId = product.thumbnailId || product.thumbnailIds?.[0] || product.thumbnailUrl;
   const alternateThumbnailId = product.thumbnailIds?.[1] || product.thumbnailUrls?.[1];
@@ -160,20 +156,8 @@ function ProductCard({ product, onView, onMessageProduct }) {
   return (
     <article className="product-card" data-scroll-reveal>
       <div
-        className={`product-visual visual-${product.visual}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}${alternateThumbnailId && !hasModel ? " has-alternate-image" : ""}`}
+        className={`product-visual visual-${product.visual}${alternateThumbnailId && !hasModel ? " has-alternate-image" : ""}`}
         aria-hidden={product.modelId ? undefined : true}
-        onPointerEnter={() => {
-          if (hasModel && !isPreviewActive) {
-            setIsPreviewActive(true);
-            setIsModelReady(false);
-          }
-        }}
-        onPointerLeave={() => {
-          if (hasModel) {
-            setIsPreviewActive(false);
-            setIsModelReady(false);
-          }
-        }}
       >
         {firstThumbnailId && (
           <ProductThumbnail
@@ -191,19 +175,10 @@ function ProductCard({ product, onView, onMessageProduct }) {
             className="product-card-alternate-thumbnail"
           />
         )}
-        {showModel ? (
-          <ProductModelViewer
-            modelId={product.modelId}
-            modelUrl={product.modelUrl}
-            modelName={product.modelName}
-            initialOrientation={product.orientation}
-            className={`product-card-model-preview${product.thumbnailId ? " is-hover-reveal" : ""}`}
-            onReady={setIsModelReady}
-          />
-        ) : !firstThumbnailId && hasModel ? (
+        {!firstThumbnailId && hasModel ? (
           <div className="product-model-placeholder" aria-hidden="true">
             <span>↻</span>
-            <small>Hover to inspect the 3D model</small>
+            <small>Open project to view the 3D model</small>
           </div>
         ) : !firstThumbnailId ? (
           <ProductArtwork visual={product.visual} />
@@ -249,88 +224,29 @@ function ProductCard({ product, onView, onMessageProduct }) {
       </div>
     </article>
   );
-}
+});
 
 function HeroProjectCard({ product, index, onView }) {
-  const [isPreviewActive, setIsPreviewActive] = useState(false);
-  const [isModelReady, setIsModelReady] = useState(false);
-  const modelPointerStart = useRef(null);
-  const didDragModel = useRef(false);
-  const hasModel = Boolean(product.modelId);
-
   return (
     <button
       className="hero-project-card"
       type="button"
       aria-label={`View ${product.name}`}
-      onPointerDownCapture={(event) => {
-        if (event.target instanceof Element && event.target.closest(".hero-project-model-preview")) {
-          modelPointerStart.current = {
-            pointerId: event.pointerId,
-            x: event.clientX,
-            y: event.clientY,
-          };
-          didDragModel.current = false;
-        }
-      }}
-      onPointerMoveCapture={(event) => {
-        const start = modelPointerStart.current;
-        if (!start || start.pointerId !== event.pointerId) return;
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
-          didDragModel.current = true;
-        }
-      }}
-      onPointerCancelCapture={() => {
-        modelPointerStart.current = null;
-        didDragModel.current = false;
-      }}
-      onClick={(event) => {
-        const clickedModel =
-          event.target instanceof Element &&
-          event.target.closest(".hero-project-model-preview");
-        const draggedModel = clickedModel && didDragModel.current;
-        modelPointerStart.current = null;
-        didDragModel.current = false;
-        if (draggedModel) {
-          return;
-        }
-        onView(product);
-      }}
+      onClick={() => onView(product)}
     >
       <span
-        className={`hero-project-visual glow-${index % 4}${isPreviewActive ? " preview-active" : ""}${isModelReady ? " model-ready" : ""}`}
-        onPointerEnter={(event) => {
-          if (hasModel && event.pointerType !== "touch" && !isPreviewActive) {
-            setIsPreviewActive(true);
-            setIsModelReady(false);
-          }
-        }}
-        onPointerLeave={() => {
-          if (hasModel) {
-            setIsPreviewActive(false);
-            setIsModelReady(false);
-          }
-        }}
+        className={`hero-project-visual glow-${index % 4}`}
       >
         {product.thumbnailId || product.thumbnailUrl ? (
           <ProductThumbnail
             thumbnailId={product.thumbnailId}
             thumbnailUrl={product.thumbnailUrl}
+            loading={index === 0 ? "eager" : "lazy"}
             alt=""
             className="hero-project-thumbnail"
           />
         ) : (
           <ProductArtwork visual={product.visual} className="hero-project-art" />
-        )}
-        {hasModel && isPreviewActive && (
-          <ProductModelViewer
-            modelId={product.modelId}
-            modelUrl={product.modelUrl}
-            modelName={product.modelName}
-            initialOrientation={product.orientation}
-            className="hero-project-model-preview"
-            onReady={setIsModelReady}
-          />
         )}
         <span className="hero-project-category">{product.category}</span>
         <span className="hero-project-model">3D</span>

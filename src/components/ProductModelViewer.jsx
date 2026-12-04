@@ -59,13 +59,13 @@ export default function ProductModelViewer({
         } else if (modelUrl) {
           const response = await fetch(modelUrl, {signal: abortController.signal});
           if (!response.ok) throw new Error("Could not download this 3D model.");
-          const blob = await response.blob();
+          const buffer = await response.arrayBuffer();
           const name = modelName || modelUrl.split("/").pop() || "model";
-          record = {file: new File([blob], name, {type: blob.type}), name};
+          record = {buffer, name};
         } else if (modelId) {
           record = await readModelFile(modelId);
         }
-        if (!record?.file) {
+        if (!record?.file && !record?.buffer) {
           throw new Error("This model file is no longer available. Import it again to preview it.");
         }
 

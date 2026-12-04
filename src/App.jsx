@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import AdminDashboard from "./components/AdminDashboard.jsx";
-import LavaLampBackground from "./components/LavaLampBackground.jsx";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import LoadingScreen from "./components/LoadingScreen.jsx";
 import Modal from "./components/Modal.jsx";
 import ProductArtwork from "./components/ProductArtwork.jsx";
 import ProductModelViewer from "./components/ProductModelViewer.jsx";
@@ -21,6 +20,72 @@ import {
   STORAGE_KEY,
 } from "./data/products.js";
 import { sanityClient } from "./sanity/client.js";
+
+const AdminDashboard = lazy(() => import("./components/AdminDashboard.jsx"));
+
+function optimizeSanityImageUrl(url) {
+  const imageUrl = new URL(url);
+  imageUrl.searchParams.set("auto", "format");
+  imageUrl.searchParams.set("fit", "max");
+  imageUrl.searchParams.set("w", "1200");
+  imageUrl.searchParams.set("q", "80");
+  return imageUrl.toString();
+}
+
+function ProjectDetailsSkeleton({ product, onClose }) {
+  return (
+    <Modal
+      className="detail-dialog project-detail-dialog project-skeleton-dialog"
+      labelId="project-loading-title"
+      onClose={onClose}
+    >
+      <button className="icon-button detail-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
+      <div className="project-detail-page" role="status" aria-busy="true">
+        <h2 id="project-loading-title" className="visually-hidden">Loading {product.name} project</h2>
+        <nav className="project-breadcrumbs" aria-hidden="true">
+          <span className="project-skeleton-block project-skeleton-breadcrumb" />
+          <span className="project-skeleton-block project-skeleton-breadcrumb-short" />
+        </nav>
+        <header className="project-detail-heading" aria-hidden="true">
+          <div className="project-detail-kicker">
+            <span className="project-skeleton-block project-skeleton-kicker" />
+          </div>
+          <div className="project-skeleton-block project-skeleton-title" />
+          <div className="project-skeleton-copy">
+            <span className="project-skeleton-block" />
+            <span className="project-skeleton-block" />
+            <span className="project-skeleton-block project-skeleton-copy-short" />
+          </div>
+        </header>
+        <div className="project-detail-main" aria-hidden="true">
+          <section className="project-detail-gallery">
+            <div className="detail-visual-wrap project-detail-visual project-skeleton-visual">
+              <span className="project-skeleton-product" />
+            </div>
+          </section>
+          <aside className="project-detail-information">
+            <div className="project-info-heading">
+              <span className="project-skeleton-block project-skeleton-info-title" />
+            </div>
+            <div className="project-skeleton-specs">
+              {[0, 1, 2].map((row) => (
+                <div className="project-skeleton-spec-row" key={row}>
+                  <span className="project-skeleton-block" />
+                  <span className="project-skeleton-block" />
+                </div>
+              ))}
+            </div>
+            <div className="project-skeleton-actions">
+              <span className="project-skeleton-block project-skeleton-price" />
+              <span className="project-skeleton-block project-skeleton-button" />
+              <span className="project-skeleton-block project-skeleton-button" />
+            </div>
+          </aside>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 function ProductDetails({ product, onClose, onMessageProduct }) {
   const [selectedViewIndex, setSelectedViewIndex] = useState(0);
@@ -211,12 +276,18 @@ export default function App() {
     return initialState.products.find((product) => product.id === projectId) || null;
   });
   const [toast, setToast] = useState({ message: "", isError: false });
+  const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const toastTimer = useRef(null);
   const heroProductTimer = useRef(null);
   const heroScrollEndHandler = useRef(null);
+  const projectSkeletonTimer = useRef(null);
+  const [isProjectSkeletonVisible, setIsProjectSkeletonVisible] = useState(false);
 
   useEffect(() => {
     let active = true;
+    const loadingTimeout = window.setTimeout(() => {
+      if (active) setIsCatalogLoading(false);
+    }, 4500);
 
     async function loadSanityCatalog() {
       try {
@@ -251,51 +322,62 @@ export default function App() {
         `);
         if (!active || !documents.length) return;
 
-        const mapped = documents.map((document) => ({
-          id: document.slug?.current || document._id,
-          name: document.name || "",
-          category: document.category?.title || "Uncategorized",
-          price: Number(document.price) || 0,
-          dimensions: document.dimensions || "",
-          description: document.description || "",
-          visual: "buddy",
-          featured: document.featured === true,
-          bestSelling: document.bestSelling === true,
-          orientation: Array.isArray(document.orientation) && document.orientation.length === 4
-            ? normalizeOrientation(document.orientation)
-            : null,
-          thumbnailId: undefined,
-          thumbnailIds: [],
-          thumbnailUrls: document.thumbnailUrls || [],
-          thumbnailUrl: document.thumbnailUrls?.[0] || "",
-          modelId: document.modelUrl ? `sanity-${document._id}` : undefined,
-          modelUrl: document.modelUrl || "",
-          modelName: document.modelName || "",
-          projectType: document.projectType || "",
-          software: document.software || "",
-          releaseYear: document.releaseYear || "",
-          triangleCount: document.triangleCount || "",
-          textureResolution: document.textureResolution || "",
-          materialCount: document.materialCount || "",
-          fileFormats: document.fileFormats || "",
-          designInspiration: document.designInspiration || "",
-          creativeDirection: document.creativeDirection || "",
-          productionProcess: document.productionProcess || "",
-          challenges: document.challenges || "",
-          contribution: document.contribution || "",
-          createdAt: document._createdAt,
-        }));
+        const mapped = documents.map((document) => {
+          const thumbnailUrls = (document.thumbnailUrls || [])
+            .filter((url) => typeof url === "string")
+            .map(optimizeSanityImageUrl);
+          return {
+            id: document.slug?.current || document._id,
+            name: document.name || "",
+            category: document.category?.title || "Uncategorized",
+            price: Number(document.price) || 0,
+            dimensions: document.dimensions || "",
+            description: document.description || "",
+            visual: "buddy",
+            featured: document.featured === true,
+            bestSelling: document.bestSelling === true,
+            orientation: Array.isArray(document.orientation) && document.orientation.length === 4
+              ? normalizeOrientation(document.orientation)
+              : null,
+            thumbnailId: undefined,
+            thumbnailIds: [],
+            thumbnailUrls,
+            thumbnailUrl: thumbnailUrls[0] || "",
+            modelId: document.modelUrl ? `sanity-${document._id}` : undefined,
+            modelUrl: document.modelUrl || "",
+            modelName: document.modelName || "",
+            projectType: document.projectType || "",
+            software: document.software || "",
+            releaseYear: document.releaseYear || "",
+            triangleCount: document.triangleCount || "",
+            textureResolution: document.textureResolution || "",
+            materialCount: document.materialCount || "",
+            fileFormats: document.fileFormats || "",
+            designInspiration: document.designInspiration || "",
+            creativeDirection: document.creativeDirection || "",
+            productionProcess: document.productionProcess || "",
+            challenges: document.challenges || "",
+            contribution: document.contribution || "",
+            createdAt: document._createdAt,
+          };
+        });
 
         setProducts(mapped);
         setCategories([...new Set(mapped.map((product) => product.category).filter(Boolean))]);
       } catch (error) {
-        notify(`Sanity catalog could not be loaded: ${error.message}`, true);
+        if (active) {
+          notify(`Sanity catalog could not be loaded: ${error.message}`, true);
+        }
+      } finally {
+        window.clearTimeout(loadingTimeout);
+        if (active) setIsCatalogLoading(false);
       }
     }
 
     loadSanityCatalog();
     return () => {
       active = false;
+      window.clearTimeout(loadingTimeout);
     };
   }, []);
 
@@ -304,6 +386,7 @@ export default function App() {
     return () => {
       window.clearTimeout(toastTimer.current);
       window.clearTimeout(heroProductTimer.current);
+      window.clearTimeout(projectSkeletonTimer.current);
       if (heroScrollEndHandler.current) {
         document.removeEventListener("scrollend", heroScrollEndHandler.current);
       }
@@ -313,6 +396,8 @@ export default function App() {
   useEffect(() => {
     function syncProjectFromLocation() {
       const projectId = new URLSearchParams(window.location.search).get("project");
+      window.clearTimeout(projectSkeletonTimer.current);
+      setIsProjectSkeletonVisible(false);
       setViewingProduct(products.find((product) => product.id === projectId) || null);
     }
     window.addEventListener("popstate", syncProjectFromLocation);
@@ -330,9 +415,17 @@ export default function App() {
       );
     }
     setViewingProduct(product);
+    setIsProjectSkeletonVisible(true);
+    window.clearTimeout(projectSkeletonTimer.current);
+    projectSkeletonTimer.current = window.setTimeout(() => {
+      setIsProjectSkeletonVisible(false);
+      projectSkeletonTimer.current = null;
+    }, 420);
   }
 
   function closeProduct() {
+    window.clearTimeout(projectSkeletonTimer.current);
+    projectSkeletonTimer.current = null;
     if (viewingProduct && window.history.state?.projectOverlayId === viewingProduct.id) {
       window.history.back();
       return;
@@ -340,6 +433,7 @@ export default function App() {
     const url = new URL(window.location.href);
     url.searchParams.delete("project");
     window.history.replaceState(window.history.state, "", url);
+    setIsProjectSkeletonVisible(false);
     setViewingProduct(null);
   }
 
@@ -606,19 +700,20 @@ export default function App() {
 
   return (
     <>
-      <LavaLampBackground />
       {isAdmin ? (
-        <AdminDashboard
-          products={products}
-          categories={categories}
-          onSaveProduct={saveProduct}
-          onDeleteProduct={deleteProduct}
-          onToggleFeatured={toggleFeatured}
-          onToggleBestSelling={toggleBestSelling}
-          onSaveCategory={addCategory}
-          onDeleteCategory={deleteCategory}
-          onBack={returnToStorefront}
-        />
+        <Suspense fallback={<LoadingScreen />}>
+          <AdminDashboard
+            products={products}
+            categories={categories}
+            onSaveProduct={saveProduct}
+            onDeleteProduct={deleteProduct}
+            onToggleFeatured={toggleFeatured}
+            onToggleBestSelling={toggleBestSelling}
+            onSaveCategory={addCategory}
+            onDeleteCategory={deleteCategory}
+            onBack={returnToStorefront}
+          />
+        </Suspense>
       ) : (
         <Storefront
           products={products}
@@ -632,7 +727,11 @@ export default function App() {
           onMessageProduct={setMessagingProduct}
         />
       )}
-      {viewingProduct && (
+      {!isAdmin && <LoadingScreen visible={isCatalogLoading} />}
+      {viewingProduct && isProjectSkeletonVisible && (
+        <ProjectDetailsSkeleton product={viewingProduct} onClose={closeProduct} />
+      )}
+      {viewingProduct && !isProjectSkeletonVisible && (
         <ProductDetails
           product={viewingProduct}
           onClose={closeProduct}

@@ -104,8 +104,8 @@ export async function mountModelPreview(
   fillLight.position.set(-5, 1, -3);
   scene.add(fillLight);
 
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new WebGLRenderer({ alpha: true, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.style.touchAction = "none";
@@ -115,7 +115,6 @@ export async function mountModelPreview(
   let modelRadius = 0;
   let spinVelocity = 0;
   let isDragging = false;
-  let idleTime = 0;
   let snapping = false;
   let pointerId = null;
   let pointerAction = "rotate";
@@ -126,6 +125,38 @@ export async function mountModelPreview(
   let previousFrameTime;
   let frameId = 0;
   let disposed = false;
+  let idleSnapTimeout = 0;
+  let renderFrame;
+
+  const requestRender = () => {
+    if (!disposed && !document.hidden && !frameId && renderFrame) {
+      frameId = window.requestAnimationFrame(renderFrame);
+    }
+  };
+
+  const scheduleIdleSnap = () => {
+    if (editable || disposed || idleSnapTimeout) return;
+    idleSnapTimeout = window.setTimeout(() => {
+      idleSnapTimeout = 0;
+      if (disposed || isDragging || Math.abs(spinVelocity) > 0.001) return;
+      if (Math.abs(normalizeAngle(spinGroup.rotation.y)) <= 0.001) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        spinGroup.rotation.y = 0;
+      } else {
+        snapping = true;
+      }
+      requestRender();
+    }, 1000);
+  };
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      window.cancelAnimationFrame(frameId);
+      frameId = 0;
+    } else {
+      requestRender();
+    }
+  };
 
   const recenterOrientedModel = () => {
     orientGroup.updateMatrixWorld(true);
@@ -160,6 +191,7 @@ export async function mountModelPreview(
     offset.setLength(nextDistance);
     camera.position.copy(cameraTarget).add(offset);
     camera.lookAt(cameraTarget);
+    requestRender();
   };
 
   const getModelInfo = (root) => {
@@ -186,6 +218,7 @@ export async function mountModelPreview(
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     fitCamera();
+    requestRender();
   };
 
   const onPointerDown = (event) => {
@@ -194,7 +227,8 @@ export async function mountModelPreview(
     if (!editable && event.button !== 0 && event.button !== 1 && event.button !== 2 && event.pointerType !== "touch") return;
     if (editable) orientationAnimation = null;
     else {
-      idleTime = 0;
+      window.clearTimeout(idleSnapTimeout);
+      idleSnapTimeout = 0;
       snapping = false;
     }
     pointerAction = !editable && (event.button === 1 || event.button === 2 || event.shiftKey)
@@ -254,10 +288,10 @@ export async function mountModelPreview(
       if (deltaX !== 0) {
         spinVelocity = (rotation / moveDelta) * DAMPING;
       }
-      idleTime = 0;
       snapping = false;
     }
     event.preventDefault();
+    requestRender();
   };
 
   const finishPointer = (event, releaseCapture) => {
@@ -265,7 +299,6 @@ export async function mountModelPreview(
     const releasedPointerId = pointerId;
     pointerId = null;
     isDragging = false;
-    if (!editable) idleTime = 0;
     if (
       releaseCapture &&
       renderer.domElement.hasPointerCapture(releasedPointerId)
@@ -274,6 +307,8 @@ export async function mountModelPreview(
     }
     if (editable && model) {
       onOrientationChange?.(orientGroup.quaternion.toArray());
+    } else {
+      requestRender();
     }
   };
   const onPointerUp = (event) => finishPointer(event, true);
@@ -335,6 +370,8 @@ export async function mountModelPreview(
       );
       window.removeEventListener("blur", onWindowBlur);
     }
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.clearTimeout(idleSnapTimeout);
     if (model) disposeObject(model);
     renderer.dispose();
     container.replaceChildren();
@@ -345,9 +382,11 @@ export async function mountModelPreview(
     orientationAnimation = null;
     spinGroup.rotation.set(0, 0, 0);
     spinVelocity = 0;
-    idleTime = 0;
     snapping = false;
+    window.clearTimeout(idleSnapTimeout);
+    idleSnapTimeout = 0;
     fitCamera();
+    requestRender();
   };
   cleanup.setOrientationPreset = (preset) => {
     if (!editable || !model) return;
@@ -356,18 +395,18 @@ export async function mountModelPreview(
       target: getPresetQuaternion(preset),
       startTime: window.performance.now(),
     };
+    requestRender();
   };
   signal?.addEventListener("abort", cleanup, { once: true });
-  resize();
+  document.addEventListener("visibilitychange", onVisibilityChange);
 
-  const render = () => {
-    const frameTime = window.performance.now();
+  renderFrame = (frameTime) => {
+    frameId = 0;
     const delta = previousFrameTime === undefined
       ? 0
       : Math.min(Math.max((frameTime - previousFrameTime) / 1000, 0), 0.1);
     previousFrameTime = frameTime;
     if (disposed) return;
-    frameId = window.requestAnimationFrame(render);
     if (editable && orientationAnimation) {
       const progress = Math.min(
         (window.performance.now() - orientationAnimation.startTime) / PRESET_DURATION,
@@ -386,24 +425,7 @@ export async function mountModelPreview(
       }
     } else if (!editable) {
       if (isDragging || Math.abs(spinVelocity) > 0.001) {
-        idleTime = 0;
         snapping = false;
-      } else {
-        idleTime += delta;
-        if (idleTime >= 1) {
-          const normalizedAngle = normalizeAngle(spinGroup.rotation.y);
-          if (Math.abs(normalizedAngle) > 0.001) {
-            if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-              spinGroup.rotation.y = 0;
-              snapping = false;
-            } else {
-              snapping = true;
-            }
-          } else {
-            spinGroup.rotation.y = 0;
-            snapping = false;
-          }
-        }
       }
 
       if (!isDragging && Math.abs(spinVelocity) > 0.001) {
@@ -423,13 +445,22 @@ export async function mountModelPreview(
       }
     }
     renderer.render(scene, camera);
+    if (editable && orientationAnimation) {
+      requestRender();
+    } else if (!editable) {
+      if (snapping || (!isDragging && Math.abs(spinVelocity) > 0.001)) {
+        requestRender();
+      } else if (!isDragging) {
+        scheduleIdleSnap();
+      }
+    }
   };
-  render();
+  requestRender();
 
   try {
     const name = record.name || "";
     const extension = name.split(".").pop()?.toLowerCase();
-    const buffer = await record.file.arrayBuffer();
+    const buffer = record.buffer ?? await record.file.arrayBuffer();
     if (disposed) return cleanup;
 
     if (extension === "stl") {

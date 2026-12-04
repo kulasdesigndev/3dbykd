@@ -5,6 +5,7 @@ export default function ProductThumbnail({
   file,
   thumbnailId,
   thumbnailUrl,
+  loading = "lazy",
   alt = "",
   className = "",
 }) {
@@ -51,7 +52,7 @@ export default function ProductThumbnail({
       className={`product-thumbnail-image ${className}`.trim()}
       src={source}
       alt={alt}
-      loading="lazy"
+      loading={loading}
       decoding="async"
       onError={() => {
         setSource("");
