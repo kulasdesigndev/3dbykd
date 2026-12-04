@@ -240,7 +240,7 @@ function ProductCard({ product, onView, onMessageProduct }) {
             type="button"
             onClick={() => onMessageProduct(product)}
           >
-            DM to order <span aria-hidden="true">↗</span>
+            Message us <span aria-hidden="true">↗</span>
           </button>
         </div>
       </div>
@@ -519,7 +519,7 @@ export default function Storefront({
         </nav>
         <div className="header-actions">
           <a className="button button-dark header-admin" href={MESSENGER_URL} target="_blank" rel="noreferrer">
-            DM to order <span aria-hidden="true">↗</span>
+            Message us <span aria-hidden="true">↗</span>
           </a>
         </div>
       </header>
