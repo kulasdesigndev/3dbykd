@@ -61,17 +61,15 @@ function ProductEditor({
     const category = String(values.get("category") || "");
     const dimensions = String(values.get("dimensions") || "").trim();
     const rawPrice = String(values.get("price") || "");
-    const price = Number(rawPrice);
+    const price = rawPrice.trim() === "" ? null : Number(rawPrice);
 
     if (
       !name ||
       !categories.includes(category) ||
       !dimensions ||
-      rawPrice === "" ||
-      !Number.isFinite(price) ||
-      price < 0
+      (price !== null && (!Number.isFinite(price) || price < 0))
     ) {
-      setError("Add a product name, category, valid price, and dimensions before saving.");
+      setError("Add a product name, category, and dimensions, then enter a valid price or leave it blank for a quote.");
       return;
     }
 
@@ -277,11 +275,12 @@ function ProductEditor({
             )}
           </div>
           <label className="field">
-            Price <span className="field-hint">PHP</span>
+            Price <span className="field-hint">PHP · optional</span>
             <div className="input-prefix">
               <span>₱</span>
-              <input name="price" type="number" min="0" step="0.01" required placeholder="450" defaultValue={product?.price ?? ""} />
+              <input name="price" type="number" min="0" step="0.01" placeholder="450" defaultValue={product?.price ?? ""} />
             </div>
+            <span className="field-hint">Leave blank to show “Quote on request”.</span>
           </label>
           <label className="field field-wide">
             Dimensions <span className="field-hint">Width × depth × height</span>

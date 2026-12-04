@@ -138,7 +138,10 @@ export function readSavedState() {
           typeof product.id === "string" &&
           typeof product.name === "string" &&
           typeof product.category === "string" &&
-          Number.isFinite(Number(product.price)) &&
+          (product.price === null ||
+            product.price === undefined ||
+            product.price === "" ||
+            Number.isFinite(Number(product.price))) &&
           typeof product.dimensions === "string" &&
           (product.modelId === undefined || typeof product.modelId === "string") &&
           (product.modelName === undefined || typeof product.modelName === "string") &&
@@ -177,7 +180,12 @@ export function readSavedState() {
         delete normalizedProduct.cameraRotation;
         return {
           ...normalizedProduct,
-          price: Number(product.price),
+          price:
+            product.price === null ||
+            product.price === undefined ||
+            product.price === ""
+              ? null
+              : Number(product.price),
           description:
             typeof product.description === "string" ? product.description : "",
           visual: VISUALS.includes(product.visual) ? product.visual : "vase",
@@ -236,9 +244,25 @@ export const VISUALS = [
 ];
 
 export function formatPrice(price) {
+  if (!hasExactPrice(price)) return "Quote on request";
+
   return new Intl.NumberFormat("en-PH", {
     style: "currency",
     currency: "PHP",
     maximumFractionDigits: 2,
-  }).format(price);
+  }).format(Number(price));
+}
+
+export function hasExactPrice(price) {
+  return (
+    (typeof price === "number" || typeof price === "string") &&
+    !(typeof price === "string" && price.trim() === "") &&
+    Number.isFinite(Number(price))
+  );
+}
+
+export function formatStartingPrice(price) {
+  return hasExactPrice(price)
+    ? `From ${formatPrice(price)}`
+    : "Quote on request";
 }

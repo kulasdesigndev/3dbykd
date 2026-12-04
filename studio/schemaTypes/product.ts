@@ -24,7 +24,8 @@ export const product = defineType({
     defineField({
       name: 'price',
       type: 'number',
-      validation: (rule) => rule.required().min(0),
+      description: 'Leave blank to display "Quote on request".',
+      validation: (rule) => rule.min(0),
     }),
     defineField({
       name: 'dimensions',

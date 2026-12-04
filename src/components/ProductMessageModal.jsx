@@ -1,12 +1,15 @@
 import { useState } from "react";
 import Modal from "./Modal.jsx";
-import { formatPrice } from "../data/products.js";
+import { formatPrice, hasExactPrice } from "../data/products.js";
 import { MESSENGER_URL } from "../data/contact.js";
 
 export default function ProductMessageModal({ product, onClose }) {
   const [copyStatus, setCopyStatus] = useState("");
+  const priceDetails = hasExactPrice(product.price)
+    ? `from ${formatPrice(product.price)}`
+    : "Quote on request";
   const message =
-    `Hi Kulas Design! I'm interested in ${product.name} (from ${formatPrice(product.price)}). ` +
+    `Hi Kulas Design! I'm interested in ${product.name} (${priceDetails}). ` +
     "Is it available? Please share the options, production time, and delivery details.";
 
   async function copyMessage() {

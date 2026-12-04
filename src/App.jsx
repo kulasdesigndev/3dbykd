@@ -9,7 +9,8 @@ import ProductThumbnail from "./components/ProductThumbnail.jsx";
 import Storefront from "./components/Storefront.jsx";
 import { readModelFile, readThumbnailFile } from "./data/modelStore.js";
 import {
-  formatPrice,
+  formatStartingPrice,
+  hasExactPrice,
   isValidOrientation,
   normalizeOrientation,
   readSavedState,
@@ -76,7 +77,7 @@ async function fetchSanityCatalog(client = sanityClient) {
       sanitySlug: document.slug?.current || "",
       name: document.name || "",
       category: document.category?.title || "Uncategorized",
-      price: Number(document.price) || 0,
+      price: Number.isFinite(document.price) ? document.price : null,
       dimensions: document.dimensions || "",
       description: document.description || "",
       visual: "buddy",
@@ -330,7 +331,7 @@ function ProductDetails({ product, onClose, onMessageProduct }) {
               ))}
             </dl>
             <div className="project-contact-actions">
-              <strong className="detail-price">From {formatPrice(product.price)}</strong>
+              <strong className="detail-price">{formatStartingPrice(product.price)}</strong>
               <button
                 className="button button-dark"
                 type="button"
@@ -645,7 +646,6 @@ export default function App() {
         name: product.name,
         slug: { _type: "slug", current: slug },
         category: { _type: "reference", _ref: categoryId },
-        price: product.price,
         dimensions: product.dimensions,
         description: product.description || "",
         images: imageAssets.map((asset, index) => ({
@@ -668,6 +668,9 @@ export default function App() {
         challenges: product.challenges || "",
         contribution: product.contribution || "",
       };
+      if (hasExactPrice(product.price)) {
+        fields.price = Number(product.price);
+      }
       if (modelAssetId) {
         fields.model = {
           _type: "file",
@@ -684,11 +687,13 @@ export default function App() {
 
       if (documentId) {
         let mutation = sanityAdminClient.patch(documentId).set(fields);
-        if (!modelAssetId || !orientation) {
-          mutation = mutation.unset([
-            ...(!modelAssetId ? ["model"] : []),
-            ...(!orientation ? ["orientation"] : []),
-          ]);
+        const fieldsToUnset = [
+          ...(!hasExactPrice(product.price) ? ["price"] : []),
+          ...(!modelAssetId ? ["model"] : []),
+          ...(!orientation ? ["orientation"] : []),
+        ];
+        if (fieldsToUnset.length > 0) {
+          mutation = mutation.unset(fieldsToUnset);
         }
         await mutation.commit();
       } else {

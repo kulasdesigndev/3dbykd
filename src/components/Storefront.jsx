@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ProductArtwork from "./ProductArtwork.jsx";
 import ProductThumbnail from "./ProductThumbnail.jsx";
-import { formatPrice } from "../data/products.js";
+import { formatPrice, formatStartingPrice } from "../data/products.js";
 import { FACEBOOK_PAGE_URL, MESSENGER_URL } from "../data/contact.js";
 import logo from "../assets/kulas-design-logo.png";
 import verticalLogo from "../assets/kulas-design-logo-vertical.png";
@@ -212,7 +212,7 @@ const ProductCard = memo(function ProductCard({ product, onView, onMessageProduc
           )}
         </div>
         <div className="product-card-actions">
-          <span className="product-price">From {formatPrice(product.price)}</span>
+          <span className="product-price">{formatStartingPrice(product.price)}</span>
           <button
             className="product-message-button"
             type="button"
@@ -253,7 +253,7 @@ function HeroProjectCard({ product, index, onView }) {
       </span>
       <span className="hero-project-info">
         <strong>{product.name}</strong>
-        <span>From {formatPrice(product.price)} <b aria-hidden="true">↗</b></span>
+        <span>{formatStartingPrice(product.price)} <b aria-hidden="true">↗</b></span>
       </span>
     </button>
   );
